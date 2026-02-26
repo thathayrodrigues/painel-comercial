@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Painel Comercial</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/recharts/2.8.0/Recharts.min.js"></script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+  body { font-family: 'Inter', system-ui, sans-serif; background: #f8fafc; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: #f1f5f9; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useMemo, useEffect } = React;
+const {
+  BarChart, Bar, LineChart, Line, AreaChart, Area,
+  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  Legend, ReferenceLine, ComposedChart
+} = Recharts;
+
+const mesesOrdem = [“Janeiro”,“Fevereiro”,“Março”,“Abril”,“Maio”,“Junho”,“Julho”,“Agosto”,“Setembro”,“Outubro”,“Novembro”,“Dezembro”];
+const fmtBR = v => `R$ ${Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:0})}`;
+const fmtK  = v => Number(v||0)>=1000?`R$${(Number(v)/1000).toFixed(1)}k`:`R$${Number(v||0)}`;
+
+const dadosIniciais = [
+{id:1,ano:2025,mes:“Maio”,semana:1,leads:62,agend:10,atend:8,receita:826,investTrafego:300,custoAtend:0,metas:{leads:70,agend:15,atend:10,receita:5000},equipe:[{nome:“Ana”,leads:35,agend:6,atend:5},{nome:“Bruno”,leads:27,agend:4,atend:3}]},
+{id:2,ano:2025,mes:“Maio”,semana:2,leads:13,agend:0,atend:0,receita:0,investTrafego:100,custoAtend:0,metas:{leads:70,agend:15,atend:10,receita:5000},equipe:[{nome:“Ana”,leads:8,agend:0,atend:0},{nome:“Bruno”,leads:5,agend:0,atend:0}]},
+{id:3,ano:2025,mes:“Junho”,semana:1,leads:52,agend:10,atend:5,receita:5600,investTrafego:1500,custoAtend:960,metas:{leads:60,agend:20,atend:12,receita:8000},equipe:[{nome:“Ana”,leads:30,agend:7,atend:3},{nome:“Bruno”,leads:22,agend:3,atend:2}]},
+{id:4,ano:2025,mes:“Junho”,semana:2,leads:33,agend:11,atend:8,receita:8500,investTrafego:1500,custoAtend:740,metas:{leads:60,agend:20,atend:12,receita:8000},equipe:[{nome:“Ana”,leads:18,agend:7,atend:5},{nome:“Bruno”,leads:15,agend:4,atend:3}]},
+{id:5,ano:2025,mes:“Junho”,semana:3,leads:24,agend:8,atend:5,receita:5600,investTrafego:1500,custoAtend:589,metas:{leads:60,agend:20,atend:12,receita:8000},equipe:[{nome:“Ana”,leads:14,agend:5,atend:3},{nome:“Bruno”,leads:10,agend:3,atend:2}]},
+{id:6,ano:2025,mes:“Junho”,semana:4,leads:98,agend:54,atend:33,receita:45000,investTrafego:1500,custoAtend:356,metas:{leads:60,agend:20,atend:12,receita:8000},equipe:[{nome:“Ana”,leads:55,agend:30,atend:18},{nome:“Bruno”,leads:43,agend:24,atend:15}]},
+{id:7,ano:2025,mes:“Julho”,semana:1,leads:74,agend:47,atend:21,receita:25000,investTrafego:1500,custoAtend:5000,metas:{leads:80,agend:30,atend:15,receita:20000},equipe:[{nome:“Ana”,leads:40,agend:25,atend:12},{nome:“Bruno”,leads:34,agend:22,atend:9}]},
+{id:8,ano:2025,mes:“Julho”,semana:2,leads:24,agend:10,atend:5,receita:4800,investTrafego:1500,custoAtend:1500,metas:{leads:80,agend:30,atend:15,receita:20000},equipe:[{nome:“Ana”,leads:13,agend:6,atend:3},{nome:“Bruno”,leads:11,agend:4,atend:2}]},
+{id:9,ano:2025,mes:“Julho”,semana:3,leads:96,agend:50,atend:12,receita:28000,investTrafego:1500,custoAtend:5900,metas:{leads:80,agend:30,atend:15,receita:20000},equipe:[{nome:“Ana”,leads:52,agend:28,atend:7},{nome:“Bruno”,leads:44,agend:22,atend:5}]},
+{id:10,ano:2025,mes:“Julho”,semana:4,leads:77,agend:12,atend:5,receita:9500,investTrafego:1500,custoAtend:1400,metas:{leads:80,agend:30,atend:15,receita:20000},equipe:[{nome:“Ana”,leads:40,agend:7,atend:3},{nome:“Bruno”,leads:37,agend:5,atend:2}]},
+];
+
+const emptyForm = {ano:2025,mes:“Agosto”,semana:1,leads:””,agend:””,atend:””,receita:””,investTrafego:””,custoAtend:””,metas:{leads:””,agend:””,atend:””,receita:””},equipe:[]};
+const emptyMembro = {nome:””,leads:””,agend:””,atend:””};
+
+const calcAlerta = d => {
+if(!d.leads) return {tipo:“neutro”,msg:“Sem dados”};
+const cAg=d.agend/d.leads, cV=d.agend>0?d.atend/d.agend:0;
+if(cAg<0.1) return {tipo:“critico”,msg:“Baixa Conv. Agend.”};
+if(cV<0.3)  return {tipo:“critico”,msg:“Baixa Conv. Vendas”};
+if(cAg>=0.15&&cV>=0.4) return {tipo:“ok”,msg:“Funil Saudável”};
+return {tipo:“atencao”,msg:“Em Observação”};
+};
+
+const alertStyle={ok:“background:#d1fae5;color:#065f46;border:1px solid #a7f3d0”,critico:“background:#fee2e2;color:#991b1b;border:1px solid #fca5a5”,atencao:“background:#fef3c7;color:#92400e;border:1px solid #fde68a”,neutro:“background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0”};
+const alertIcon={ok:“✅”,critico:“🔴”,atencao:“🟡”,neutro:“⚪”};
+
+const ProgressBar = ({label,valor,min,ideal,sup,fmtFn}) => {
+const f = fmtFn||((v)=>v);
+const max = sup*1.15;
+const pV=Math.min((valor/max)*100,100);
+const pMin=Math.min((min/max)*100,100);
+const pIdeal=Math.min((ideal/max)*100,100);
+const pSup=Math.min((sup/max)*100,100);
+const cor=valor>=sup?”#10b981”:valor>=ideal?”#3b82f6”:valor>=min?”#f59e0b”:”#ef4444”;
+const status=valor>=sup?“🏆 Super Meta!”:valor>=ideal?“✅ Meta Ideal”:valor>=min?“🟡 Mínima”:“🔴 Abaixo”;
+return (
+<div style={{marginBottom:20}}>
+<div style={{display:“flex”,justifyContent:“space-between”,marginBottom:6}}>
+<span style={{fontWeight:600,color:”#374151”,fontSize:13}}>{label}</span>
+<span style={{fontWeight:700,color:cor,fontSize:13}}>{f(valor)} — {status}</span>
+</div>
+<div style={{position:“relative”,width:“100%”,height:22,background:”#f1f5f9”,borderRadius:99,overflow:“hidden”}}>
+<div style={{position:“absolute”,height:“100%”,borderRadius:99,transition:“width .6s”,width:`${pV}%`,background:cor,opacity:.85}}/>
+{[{p:pMin,c:”#f59e0b”},{p:pIdeal,c:”#3b82f6”},{p:pSup,c:”#10b981”}].map(({p,c},i)=>(
+<div key={i} style={{position:“absolute”,top:0,left:`${p}%`,width:2,height:“100%”,background:c,opacity:.7}}/>
+))}
+</div>
+<div style={{display:“flex”,justifyContent:“space-between”,fontSize:11,marginTop:4,color:”#9ca3af”}}>
+<span>0</span>
+<span style={{color:”#f59e0b”}}>Mín: {f(min)}</span>
+<span style={{color:”#3b82f6”}}>Ideal: {f(ideal)}</span>
+<span style={{color:”#10b981”}}>Super: {f(sup)}</span>
+</div>
+</div>
+);
+};
+
+const CustomTip = ({active,payload,label}) => {
+if(!active||!payload?.length) return null;
+return (
+<div style={{background:”#fff”,border:“1px solid #e2e8f0”,borderRadius:12,padding:“10px 14px”,fontSize:12,boxShadow:“0 4px 20px rgba(0,0,0,.1)”}}>
+<p style={{fontWeight:700,marginBottom:6,borderBottom:“1px solid #f1f5f9”,paddingBottom:4}}>{label}</p>
+{payload.map((p,i)=>(
+<div key={i} style={{display:“flex”,justifyContent:“space-between”,gap:16,marginBottom:2}}>
+<span style={{color:p.color}}>{p.name}</span>
+<span style={{fontWeight:600}}>{[“receita”,“lucro”,“invest”].some(k=>p.dataKey?.includes(k))?fmtBR(p.value):p.value}</span>
+</div>
+))}
+</div>
+);
+};
+
+function App() {
+const [dados, setDados] = useState(()=>{try{const s=localStorage.getItem(“painel_local”);return s?JSON.parse(s):dadosIniciais;}catch{return dadosIniciais;}});
+const [tab, setTab]   = useState(“overview”);
+const [view, setView] = useState(“semanas”);
+const [anoSel, setAnoSel]   = useState(“Todos”);
+const [mesSel, setMesSel]   = useState(“Todos”);
+const [form, setForm]       = useState(emptyForm);
+const [editId, setEditId]   = useState(null);
+const [membro, setMembro]   = useState(emptyMembro);
+const [notifs, setNotifs]   = useState([]);
+const [showNotifs, setShowNotifs] = useState(false);
+const [toast, setToast]     = useState(””);
+const [step, setStep]       = useState(0);
+
+useEffect(()=>{
+try{localStorage.setItem(“painel_local”,JSON.stringify(dados));}catch{}
+const al=[];
+dados.slice(-4).forEach(d=>{
+const a=calcAlerta(d);
+if(a.tipo===“critico”) al.push({msg:`${d.mes} S${d.semana}: ${a.msg}`,tipo:“critico”});
+const l=Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0);
+const mg=Number(d.receita||0)>0?(l/Number(d.receita))*100:0;
+if(mg<10&&Number(d.receita||0)>0) al.push({msg:`${d.mes} S${d.semana}: Margem crítica (${mg.toFixed(1)}%)`,tipo:“critico”});
+});
+setNotifs(al);
+},[dados]);
+
+const anos      = useMemo(()=>[…new Set(dados.map(d=>d.ano))].sort(),[dados]);
+const mesesDisp = useMemo(()=>{
+const base=anoSel===“Todos”?dados:dados.filter(d=>d.ano===Number(anoSel));
+return […new Set(base.map(d=>d.mes))].sort((a,b)=>mesesOrdem.indexOf(a)-mesesOrdem.indexOf(b));
+},[dados,anoSel]);
+
+const filtrados = useMemo(()=>dados.filter(d=>
+(anoSel===“Todos”||d.ano===Number(anoSel))&&(mesSel===“Todos”||d.mes===mesSel)
+).sort((a,b)=>a.ano-b.ano||mesesOrdem.indexOf(a.mes)-mesesOrdem.indexOf(b.mes)||a.semana-b.semana),[dados,anoSel,mesSel]);
+
+const T = useMemo(()=>filtrados.reduce((acc,d)=>({
+receita:acc.receita+Number(d.receita||0),
+investTrafego:acc.investTrafego+Number(d.investTrafego||0),
+custoAtend:acc.custoAtend+Number(d.custoAtend||0),
+leads:acc.leads+Number(d.leads||0),
+agend:acc.agend+Number(d.agend||0),
+atend:acc.atend+Number(d.atend||0),
+}),{receita:0,investTrafego:0,custoAtend:0,leads:0,agend:0,atend:0}),[filtrados]);
+
+const custoTotal=T.investTrafego+T.custoAtend;
+const lucro=T.receita-custoTotal;
+const margem=T.receita>0?(lucro/T.receita)*100:0;
+const ticket=T.atend>0?T.receita/T.atend:0;
+const cpl=T.leads>0?T.investTrafego/T.leads:0;
+const roas=T.investTrafego>0?T.receita/T.investTrafego:0;
+const roi=custoTotal>0?(lucro/custoTotal)*100:0;
+const taxaAg=T.leads>0?(T.agend/T.leads)*100:0;
+const taxaV=T.agend>0?(T.atend/T.agend)*100:0;
+
+const metasTotais = useMemo(()=>filtrados.reduce((acc,d)=>({
+leads:acc.leads+Number(d.metas?.leads||0),agend:acc.agend+Number(d.metas?.agend||0),
+atend:acc.atend+Number(d.metas?.atend||0),receita:acc.receita+Number(d.metas?.receita||0),
+}),{leads:0,agend:0,atend:0,receita:0}),[filtrados]);
+
+const equipe = useMemo(()=>{
+const map={};
+filtrados.forEach(d=>(d.equipe||[]).forEach(m=>{
+if(!map[m.nome]) map[m.nome]={nome:m.nome,leads:0,agend:0,atend:0};
+map[m.nome].leads+=Number(m.leads||0);map[m.nome].agend+=Number(m.agend||0);map[m.nome].atend+=Number(m.atend||0);
+}));
+return Object.values(map).map(m=>({…m,
+convAg:m.leads>0?((m.agend/m.leads)*100).toFixed(1):0,
+convV:m.agend>0?((m.atend/m.agend)*100).toFixed(1):0,
+}));
+},[filtrados]);
+
+const grafDados = useMemo(()=>{
+if(view===“anos”){
+const map={};
+dados.forEach(d=>{if(!map[d.ano])map[d.ano]={label:String(d.ano),receita:0,lucro:0,leads:0,atend:0,invest:0};
+map[d.ano].receita+=Number(d.receita||0);map[d.ano].invest+=Number(d.investTrafego||0)+Number(d.custoAtend||0);
+map[d.ano].lucro+=Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0);
+map[d.ano].leads+=Number(d.leads||0);map[d.ano].atend+=Number(d.atend||0);});
+return Object.values(map).sort((a,b)=>a.label-b.label);
+}
+if(view===“meses”){
+const base=anoSel===“Todos”?dados:dados.filter(d=>d.ano===Number(anoSel));
+const map={};
+base.forEach(d=>{const k=`${d.ano}-${d.mes}`;if(!map[k])map[k]={label:`${d.mes.slice(0,3)}/${String(d.ano).slice(2)}`,mes:d.mes,ano:d.ano,receita:0,lucro:0,leads:0,atend:0,invest:0};
+map[k].receita+=Number(d.receita||0);map[k].invest+=Number(d.investTrafego||0)+Number(d.custoAtend||0);
+map[k].lucro+=Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0);
+map[k].leads+=Number(d.leads||0);map[k].atend+=Number(d.atend||0);});
+return Object.values(map).sort((a,b)=>a.ano-b.ano||mesesOrdem.indexOf(a.mes)-mesesOrdem.indexOf(b.mes));
+}
+return filtrados.map(d=>({label:`${d.mes.slice(0,3)} S${d.semana}`,
+receita:Number(d.receita||0),lucro:Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0),
+leads:Number(d.leads||0),atend:Number(d.atend||0),invest:Number(d.investTrafego||0)+Number(d.custoAtend||0)}));
+},[dados,filtrados,view,anoSel]);
+
+const tendencia = useMemo(()=>{
+const n=grafDados.length;if(n<2)return null;
+const mx=grafDados.reduce((a,*,i)=>a+i,0)/n,my=grafDados.reduce((a,d)=>a+d.receita,0)/n;
+const num=grafDados.reduce((a,d,i)=>a+(i-mx)*(d.receita-my),0);
+const den=grafDados.reduce((a,*,i)=>a+(i-mx)**2,0);
+const m=den?num/den:0,b2=my-m*mx;
+return grafDados.map((d,i)=>({…d,tendencia:Math.max(0,Math.round(m*i+b2))}));
+},[grafDados]);
+
+const showToast=msg=>{setToast(msg);setTimeout(()=>setToast(””),2500);};
+
+const handleSave=()=>{
+if(!form.mes||!form.semana||!form.ano)return;
+const novo={…form,id:editId||Date.now(),ano:Number(form.ano),semana:Number(form.semana),
+leads:Number(form.leads||0),agend:Number(form.agend||0),atend:Number(form.atend||0),
+receita:Number(form.receita||0),investTrafego:Number(form.investTrafego||0),custoAtend:Number(form.custoAtend||0),
+metas:{leads:Number(form.metas.leads||0),agend:Number(form.metas.agend||0),atend:Number(form.metas.atend||0),receita:Number(form.metas.receita||0)}};
+setDados(editId?dados.map(d=>d.id===editId?novo:d):[…dados,novo]);
+setEditId(null);setForm(emptyForm);setStep(0);setTab(“overview”);
+showToast(editId?“✅ Atualizado!”:“✅ Semana salva!”);
+};
+
+const handleEdit=d=>{setForm({…d,metas:d.metas||{},equipe:d.equipe||[]});setEditId(d.id);setStep(0);setTab(“lancar”);};
+const handleDelete=id=>{if(window.confirm(“Remover esta semana?”))setDados(dados.filter(d=>d.id!==id));};
+const addMembro=()=>{if(!membro.nome)return;setForm({…form,equipe:[…form.equipe,{…membro,leads:Number(membro.leads||0),agend:Number(membro.agend||0),atend:Number(membro.atend||0)}]});setMembro(emptyMembro);};
+
+const exportCSV=()=>{
+const h=[“Ano”,“Mês”,“Semana”,“Leads”,“Agend”,“Atend”,“Receita”,“Inv.Tráfego”,“Custo Atend”,“Lucro”,“Margem%”];
+const rows=dados.map(d=>{const l=Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0);const mg=Number(d.receita||0)>0?(l/Number(d.receita))*100:0;return[d.ano,d.mes,d.semana,d.leads,d.agend,d.atend,d.receita,d.investTrafego,d.custoAtend,l,mg.toFixed(1)].join(”,”);});
+const csv=[h.join(”,”),…rows].join(”\n”);
+const a=document.createElement(“a”);a.href=“data:text/csv;charset=utf-8,”+encodeURIComponent(csv);a.download=“painel_comercial.csv”;a.click();
+showToast(“📥 CSV exportado!”);
+};
+
+const tabs=[{id:“overview”,label:“📊 Visão Geral”},{id:“financeiro”,label:“💰 Financeiro”},{id:“metas”,label:“🎯 Metas”},{id:“equipe”,label:“👥 Equipe”},{id:“historico”,label:“📋 Histórico”},{id:“lancar”,label:“➕ Lançar”}];
+const steps=[“📅 Período”,“📈 Resultados”,“🎯 Metas”,“👥 Equipe”];
+
+const inp = “width:100%;border:1px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:13px;outline:none;font-family:inherit”;
+const sel = inp;
+const card = “background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.06);border:1px solid #f1f5f9”;
+
+return (
+<div style={{minHeight:“100vh”,background:”#f8fafc”,fontFamily:“system-ui,sans-serif”}}>
+
+```
+  {/* Toast */}
+  {toast&&<div style={{position:"fixed",top:16,right:16,zIndex:9999,background:"#1e293b",color:"#fff",padding:"10px 18px",borderRadius:14,fontSize:13,boxShadow:"0 8px 30px rgba(0,0,0,.2)"}}>{toast}</div>}
+
+  {/* Notificações */}
+  {showNotifs&&(
+    <div style={{position:"fixed",top:0,right:0,height:"100%",width:300,background:"#fff",zIndex:999,boxShadow:"-4px 0 30px rgba(0,0,0,.1)",padding:20,overflowY:"auto"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
+        <strong>🔔 Alertas</strong>
+        <button onClick={()=>setShowNotifs(false)} style={{background:"none",border:"none",fontSize:20,cursor:"pointer",color:"#64748b"}}>×</button>
+      </div>
+      {notifs.length===0?<p style={{color:"#94a3b8",fontSize:13}}>Nenhum alerta. 🎉</p>:notifs.map((n,i)=>(
+        <div key={i} style={{marginBottom:10,padding:"10px 12px",borderRadius:10,fontSize:12,background:n.tipo==="critico"?"#fef2f2":"#fffbeb",border:n.tipo==="critico"?"1px solid #fca5a5":"1px solid #fde68a",color:n.tipo==="critico"?"#991b1b":"#92400e"}}>⚠️ {n.msg}</div>
+      ))}
+    </div>
+  )}
+
+  {/* Header */}
+  <div style={{background:"#fff",borderBottom:"1px solid #e2e8f0",padding:"12px 20px 0",position:"sticky",top:0,zIndex:100,boxShadow:"0 1px 8px rgba(0,0,0,.04)"}}>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
+      <div style={{display:"flex",alignItems:"center",gap:10}}>
+        <div style={{width:36,height:36,borderRadius:10,background:"#2563eb",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontWeight:700,fontSize:13}}>PC</div>
+        <div><div style={{fontWeight:700,color:"#0f172a",fontSize:15}}>Painel Comercial</div><div style={{fontSize:11,color:"#94a3b8"}}>Dados salvos localmente</div></div>
+      </div>
+      <div style={{display:"flex",gap:8}}>
+        <button onClick={exportCSV} style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:"#f1f5f9",border:"none",borderRadius:10,fontSize:12,fontWeight:600,cursor:"pointer",color:"#475569"}}>⬇ CSV</button>
+        <button onClick={()=>setShowNotifs(true)} style={{position:"relative",padding:"6px 10px",background:"#f1f5f9",border:"none",borderRadius:10,cursor:"pointer",fontSize:16}}>
+          🔔{notifs.length>0&&<span style={{position:"absolute",top:-4,right:-4,width:16,height:16,background:"#ef4444",color:"#fff",borderRadius:"50%",fontSize:10,display:"flex",alignItems:"center",justifyContent:"center",fontWeight:700}}>{notifs.length}</span>}
+        </button>
+        <button onClick={()=>{setTab("lancar");setEditId(null);setForm(emptyForm);setStep(0);}} style={{display:"flex",alignItems:"center",gap:6,padding:"6px 14px",background:"#2563eb",color:"#fff",border:"none",borderRadius:10,fontSize:12,fontWeight:700,cursor:"pointer"}}>+ Lançar</button>
+      </div>
+    </div>
+    <div style={{display:"flex",gap:0,overflowX:"auto"}}>
+      {tabs.map(t=>(
+        <button key={t.id} onClick={()=>setTab(t.id)} style={{padding:"8px 14px",border:"none",borderBottom:tab===t.id?"2px solid #2563eb":"2px solid transparent",background:"none",fontSize:12,fontWeight:600,cursor:"pointer",color:tab===t.id?"#2563eb":"#64748b",whiteSpace:"nowrap"}}>{t.label}</button>
+      ))}
+    </div>
+  </div>
+
+  <div style={{padding:16,maxWidth:1100,margin:"0 auto"}}>
+    {/* Filtros */}
+    <div style={{...JSON.parse(`{"${card.replace(/:/g,'":"').replace(/;/g,'","')}"}`),padding:"10px 14px",marginBottom:14,display:"flex",flexWrap:"wrap",gap:8,alignItems:"center",background:"#fff",borderRadius:14,border:"1px solid #f1f5f9",boxShadow:"0 1px 4px rgba(0,0,0,.05)"}}>
+      {[["semanas","Sem."],["meses","Meses"],["anos","Anos"]].map(([v,l])=>(
+        <button key={v} onClick={()=>setView(v)} style={{padding:"4px 12px",borderRadius:20,border:"none",fontSize:11,fontWeight:700,cursor:"pointer",background:view===v?"#2563eb":"#f1f5f9",color:view===v?"#fff":"#64748b"}}>{l}</button>
+      ))}
+      <div style={{width:1,height:16,background:"#e2e8f0"}}/>
+      {["Todos",...anos].map(a=>(
+        <button key={a} onClick={()=>{setAnoSel(String(a));setMesSel("Todos");}} style={{padding:"4px 12px",borderRadius:20,border:"none",fontSize:11,fontWeight:700,cursor:"pointer",background:String(anoSel)===String(a)?"#2563eb":"#f1f5f9",color:String(anoSel)===String(a)?"#fff":"#64748b"}}>{a}</button>
+      ))}
+      {anoSel!=="Todos"&&<><div style={{width:1,height:16,background:"#e2e8f0"}}/>
+        {["Todos",...mesesDisp].map(m=>(
+          <button key={m} onClick={()=>setMesSel(m)} style={{padding:"4px 12px",borderRadius:20,border:"none",fontSize:11,fontWeight:700,cursor:"pointer",background:mesSel===m?"#f97316":"#f1f5f9",color:mesSel===m?"#fff":"#64748b"}}>{m}</button>
+        ))}
+      </>}
+    </div>
+
+    {/* OVERVIEW */}
+    {tab==="overview"&&(
+      <div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:12,marginBottom:14}}>
+          {[
+            {l:"Receita Total",v:fmtBR(T.receita),s:`ROAS ${roas.toFixed(1)}x`,c:"#2563eb"},
+            {l:"Lucro Líquido",v:fmtBR(lucro),s:`Margem ${margem.toFixed(1)}%`,c:lucro>=0?"#10b981":"#ef4444"},
+            {l:"Total Leads",v:T.leads,s:`CPL ${fmtBR(cpl)}`,c:"#8b5cf6"},
+            {l:"Ticket Médio",v:fmtBR(ticket),s:`${T.atend} atend.`,c:"#f97316"},
+          ].map(({l,v,s,c})=>(
+            <div key={l} style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
+              <div style={{fontSize:11,color:"#94a3b8",marginBottom:6,fontWeight:500}}>{l}</div>
+              <div style={{fontSize:20,fontWeight:800,color:"#0f172a",marginBottom:4}}>{v}</div>
+              <div style={{fontSize:11,color:c,fontWeight:600}}>{s}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:12,marginBottom:14}}>
+          {[
+            {l:"Conv. Lead→Agend.",v:`${taxaAg.toFixed(1)}%`,c:taxaAg>=15?"#10b981":taxaAg>=8?"#f59e0b":"#ef4444"},
+            {l:"Conv. Agend.→Venda",v:`${taxaV.toFixed(1)}%`,c:taxaV>=40?"#10b981":taxaV>=20?"#f59e0b":"#ef4444"},
+            {l:"ROI Total",v:`${roi.toFixed(0)}%`,c:roi>=100?"#10b981":roi>=0?"#f59e0b":"#ef4444"},
+          ].map(({l,v,c})=>(
+            <div key={l} style={{background:"#fff",borderRadius:14,padding:14,textAlign:"center",boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
+              <div style={{fontSize:11,color:"#94a3b8",marginBottom:4}}>{l}</div>
+              <div style={{fontSize:24,fontWeight:800,color:c}}>{v}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
+          <div style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
+            <div style={{fontSize:12,fontWeight:700,color:"#475569",marginBottom:12}}>💵 Receita · Lucro · Tendência</div>
+            <ResponsiveContainer width="100%" height={180}>
+              <ComposedChart data={tendencia||grafDados}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9"/>
+                <XAxis dataKey="label" tick={{fontSize:9}} axisLine={false} tickLine={false}/>
+                <YAxis tickFormatter={v=>fmtK(v)} tick={{fontSize:9}} axisLine={false} tickLine={false}/>
+                <Tooltip content={<CustomTip/>}/>
+                <Legend wrapperStyle={{fontSize:10}}/>
+                <Bar dataKey="receita" name="Receita" fill="#3b82f6" radius={[4,4,0,0]}/>
+                <Bar dataKey="lucro" name="Lucro" fill="#10b981" radius={[4,4,0,0]}/>
+                {tendencia&&<Line type="monotone" dataKey="tendencia" name="Tendência" stroke="#f59e0b" strokeWidth={2} strokeDasharray="5 3" dot={false}/>}
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+          <div style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
+            <div style={{fontSize:12,fontWeight:700,color:"#475569",marginBottom:12}}>👥 Leads & Atendimentos</div>
+            <ResponsiveContainer width="100%" height={180}>
+              <AreaChart data={grafDados}>
+                <defs>
+                  <linearGradient id="gL" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.2}/><stop offset="95%" stopColor="#8b5cf6" stopOpacity={0}/></linearGradient>
+                  <linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#10b981" stopOpacity={0.2}/><stop offset="95%" stopColor="#10b981" stopOpacity={0}/></linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9"/>
+                <XAxis dataKey="label" tick={{fontSize:9}} axisLine={false} tickLine={false}/>
+                <YAxis tick={{fontSize:9}} axisLine={false} tickLine={false}/>
+                <Tooltip content={<CustomTip/>}/>
+                <Legend wrapperStyle={{fontSize:10}}/>
+                <Area type="monotone" dataKey="leads" name="Leads" stroke="#8b5cf6" fill="url(#gL)" strokeWidth={2}/>
+                <Area type="monotone" dataKey="atend" name="Atendimentos" stroke="#10b981" fill="url(#gA)" strokeWidth={2}/>
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+    )}
+
+    {/* FINANCEIRO */}
+    {tab==="financeiro"&&(
+      <div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,marginBottom:14}}>
+          {[
+            {l:"💰 Receita Bruta",v:fmtBR(T.receita),c:"#2563eb"},
+            {l:"📢 Invest. Tráfego",v:fmtBR(T.investTrafego),c:"#f97316"},
+            {l:"🧾 Custo Atend.",v:fmtBR(T.custoAtend),c:"#ef4444"},
+            {l:"💸 Custo Total",v:fmtBR(custoTotal),c:"#dc2626"},
+            {l:"✅ Lucro Líquido",v:fmtBR(lucro),c:lucro>=0?"#10b981":"#ef4444"},
+            {l:"📉 Margem",v:`${margem.toFixed(2)}%`,c:margem>30?"#10b981":margem>10?"#f59e0b":"#ef4444"},
+            {l:"🎯 CPL",v:fmtBR(cpl),c:"#8b5cf6"},
+            {l:"📈 ROAS",v:`${roas.toFixed(2)}x`,c:roas>3?"#10b981":roas>1?"#f59e0b":"#ef4444"},
+            {l:"💹 ROI",v:`${roi.toFixed(1)}%`,c:roi>100?"#10b981":roi>0?"#f59e0b":"#ef4444"},
+          ].map(({l,v,c})=>(
+            <div key={l} style={{background:"#fff",borderRadius:14,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
+              <div style={{fontSize:11,color:"#94a3b8",marginBottom:4}}>{l}</div>
+              <div style={{fontSize:18,fontWeight:800,color:c}}>{v}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9",marginBottom:14}}>
+          <div style={{fontSize:12,fontWeight:700,color:"#475569",marginBottom:12}}>📊 Receita vs Custos vs Lucro</div>
+          <ResponsiveContainer width="100%" height={200}>
+            <BarChart data={grafDados}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9"/>
+              <XAxis dataKey="label" tick={{fontSize:9}} axisLine={false} tickLine={false}/>
+              <YAxis tickFormatter={v=>fmtK(v)} tick={{fontSize:9}} axisLine={false} tickLine={false}/>
+              <Tooltip content={<CustomTip/>}/>
+              <Legend wrapperStyle={{fontSize:10}}/>
+              <Bar dataKey="receita" name="Receita" fill="#3b82f6" radius={[4,4,0,0]}/>
+              <Bar dataKey="invest" name="Custos" fill="#ef4444" radius={[4,4,0,0]} opacity={0.7}/>
+              <Bar dataKey="lucro" name="Lucro" fill="#10b981" radius={[4,4,0,0]}/>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        <div style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
+          <div style={{fontSize:12,fontWeight:700,color:"#475569",marginBottom:12}}>📈 Evolução da Margem (meta: 30%)</div>
+          <ResponsiveContainer width="100%" height={150}>
+            <AreaChart data={filtrados.map(d=>{const l=Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0);return{label:`${d.mes.slice(0,3)} S${d.semana}`,margem:Number(d.receita||0)>0?(l/Number(d.receita))*100:0};})}>
+              <defs><linearGradient id="gM" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/><stop offset="95%" stopColor="#10b981" stopOpacity={0}/></linearGradient></defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9"/>
+              <XAxis dataKey="label" tick={{fontSize:9}} axisLine={false} tickLine={false}/>
+              <YAxis tickFormatter={v=>`${v.toFixed(0)}%`} tick={{fontSize:9}} axisLine={false} tickLine={false}/>
+              <Tooltip formatter={v=>`${Number(v).toFixed(1)}%`}/>
+              <ReferenceLine y={30} stroke="#10b981" strokeDasharray="4 2" label={{value:"30%",fontSize:9,fill:"#10b981"}}/>
+              <Area type="monotone" dataKey="margem" name="Margem%" stroke="#10b981" fill="url(#gM)" strokeWidth={2}/>
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+    )}
+
+    {/* METAS */}
+    {tab==="metas"&&(
+      <div style={{background:"#fff",borderRadius:16,padding:20,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
+        <div style={{fontWeight:700,fontSize:15,marginBottom:4}}>🎯 Progresso de Metas</div>
+        <div style={{fontSize:12,color:"#94a3b8",marginBottom:20}}>Mínima = 80% · Ideal = 100% · Super = 120% da meta lançada</div>
+        {metasTotais.receita===0?<p style={{color:"#94a3b8",textAlign:"center",padding:"32px 0"}}>Nenhuma meta lançada. Lance semanas com metas para ver o progresso.</p>:<>
+          <ProgressBar label="Leads" valor={T.leads} min={Math.round(metasTotais.leads*.8)} ideal={metasTotais.leads} sup={Math.round(metasTotais.leads*1.2)}/>
+          <ProgressBar label="Agendamentos" valor={T.agend} min={Math.round(metasTotais.agend*.8)} ideal={metasTotais.agend} sup={Math.round(metasTotais.agend*1.2)}/>
+          <ProgressBar label="Atendimentos / Vendas" valor={T.atend} min={Math.round(metasTotais.atend*.8)} ideal={metasTotais.atend} sup={Math.round(metasTotais.atend*1.2)}/>
+          <ProgressBar label="Receita" valor={T.receita} min={Math.round(metasTotais.receita*.8)} ideal={metasTotais.receita} sup={Math.round(metasTotais.receita*1.2)} fmtFn={fmtBR}/>
+        </>}
+      </div>
+    )}
+
+    {/* EQUIPE */}
+    {tab==="equipe"&&(
+      <div>
+        {equipe.length===0?<div style={{background:"#fff",borderRadius:16,padding:40,textAlign:"center",color:"#94a3b8",fontSize:13}}>Nenhum dado de equipe. Adicione membros ao lançar semanas.</div>:(
+          <>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(240px,1fr))",gap:14,marginBottom:14}}>
+              {equipe.map((m,i)=>{
+                const cores=["#2563eb","#10b981","#f59e0b","#8b5cf6","#ef4444","#ec4899"];
+                const c=cores[i%cores.length];
+                return (
+                  <div key={m.nome} style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
+                    <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12}}>
+                      <div style={{width:38,height:38,borderRadius:12,background:c,display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontWeight:800,fontSize:14}}>{m.nome[0]}</div>
+                      <div><div style={{fontWeight:700,color:"#0f172a"}}>{m.nome}</div><div style={{fontSize:11,color:"#94a3b8"}}>Período selecionado</div></div>
+                    </div>
+                    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:10}}>
+                      {[{l:"Leads",v:m.leads,bg:"#f5f3ff",c:"#7c3aed"},{l:"Agend.",v:m.agend,bg:"#eff6ff",c:"#1d4ed8"},{l:"Atend.",v:m.atend,bg:"#ecfdf5",c:"#065f46"}].map(({l,v,bg,c})=>(
+                        <div key={l} style={{background:bg,borderRadius:10,padding:"8px 4px",textAlign:"center"}}>
+                          <div style={{fontWeight:800,fontSize:18,color:c}}>{v}</div>
+                          <div style={{fontSize:10,color:c,opacity:.8}}>{l}</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{display:"flex",justifyContent:"space-between",fontSize:11,borderTop:"1px solid #f1f5f9",paddingTop:8}}>
+                      <span style={{color:"#64748b"}}>Conv. Ag.: <strong style={{color:"#2563eb"}}>{m.convAg}%</strong></span>
+                      <span style={{color:"#64748b"}}>Conv. Venda: <strong style={{color:"#10b981"}}>{m.convV}%</strong></span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
+              <div style={{fontSize:12,fontWeight:700,color:"#475569",marginBottom:12}}>📊 Comparativo</div>
+              <ResponsiveContainer width="100%" height={200}>
+                <BarChart data={equipe} barSize={18}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9"/>
+                  <XAxis dataKey="nome" tick={{fontSize:11}} axisLine={false} tickLine={false}/>
+                  <YAxis tick={{fontSize:10}} axisLine={false} tickLine={false}/>
+                  <Tooltip/><Legend wrapperStyle={{fontSize:11}}/>
+                  <Bar dataKey="leads" name="Leads" fill="#8b5cf6" radius={[4,4,0,0]}/>
+                  <Bar dataKey="agend" name="Agend." fill="#3b82f6" radius={[4,4,0,0]}/>
+                  <Bar dataKey="atend" name="Atend." fill="#10b981" radius={[4,4,0,0]}/>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </>
+        )}
+      </div>
+    )}
+
+    {/* HISTÓRICO */}
+    {tab==="historico"&&(
+      <div style={{background:"#fff",borderRadius:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9",overflow:"hidden"}}>
+        <div style={{padding:"14px 16px",borderBottom:"1px solid #f1f5f9",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+          <strong style={{fontSize:14}}>📋 Histórico Completo</strong>
+          <button onClick={exportCSV} style={{padding:"6px 14px",background:"#ecfdf5",color:"#065f46",border:"1px solid #a7f3d0",borderRadius:10,fontSize:12,fontWeight:600,cursor:"pointer"}}>⬇ Exportar CSV</button>
+        </div>
+        <div style={{overflowX:"auto"}}>
+          <table style={{width:"100%",fontSize:12,borderCollapse:"collapse",minWidth:900}}>
+            <thead><tr style={{background:"#f8fafc",color:"#64748b"}}>
+              {["Ano","Semana","Leads","Agend.","Atend.","Receita","Tráfego","Custo Atend.","Lucro","Margem","Status","Ações"].map(h=>(
+                <th key={h} style={{padding:"10px 12px",textAlign:"left",fontWeight:600,whiteSpace:"nowrap",borderBottom:"1px solid #f1f5f9"}}>{h}</th>
+              ))}
+            </tr></thead>
+            <tbody>
+              {filtrados.map(d=>{
+                const l=Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0);
+                const mg=Number(d.receita||0)>0?(l/Number(d.receita))*100:0;
+                const al=calcAlerta(d);
+                return (
+                  <tr key={d.id} style={{borderBottom:"1px solid #f8fafc"}}>
+                    <td style={{padding:"10px 12px",color:"#94a3b8",fontWeight:500}}>{d.ano}</td>
+                    <td style={{padding:"10px 12px",fontWeight:700,color:"#1e293b"}}>{d.mes} S{d.semana}</td>
+                    <td style={{padding:"10px 12px",color:"#7c3aed",fontWeight:600}}>{d.leads}</td>
+                    <td style={{padding:"10px 12px",color:"#1d4ed8",fontWeight:600}}>{d.agend}</td>
+                    <td style={{padding:"10px 12px",color:"#065f46",fontWeight:600}}>{d.atend}</td>
+                    <td style={{padding:"10px 12px",fontWeight:600,whiteSpace:"nowrap"}}>{fmtBR(d.receita)}</td>
+                    <td style={{padding:"10px 12px",color:"#ea580c",whiteSpace:"nowrap"}}>{fmtBR(d.investTrafego)}</td>
+                    <td style={{padding:"10px 12px",color:"#dc2626",whiteSpace:"nowrap"}}>{fmtBR(d.custoAtend)}</td>
+                    <td style={{padding:"10px 12px",fontWeight:700,color:l>=0?"#10b981":"#ef4444",whiteSpace:"nowrap"}}>{fmtBR(l)}</td>
+                    <td style={{padding:"10px 12px",fontWeight:700,color:mg>30?"#10b981":mg>10?"#f59e0b":"#ef4444"}}>{mg.toFixed(1)}%</td>
+                    <td style={{padding:"10px 12px"}}><span style={{padding:"2px 8px",borderRadius:99,fontSize:11,fontWeight:600,...Object.fromEntries(alertStyle[al.tipo].split(";").filter(Boolean).map(s=>s.split(":").map(x=>x.trim())))}}>{alertIcon[al.tipo]} {al.msg}</span></td>
+                    <td style={{padding:"10px 12px"}}>
+                      <div style={{display:"flex",gap:6}}>
+                        <button onClick={()=>handleEdit(d)} style={{padding:"4px 8px",background:"#eff6ff",border:"none",borderRadius:8,cursor:"pointer",fontSize:13}}>✏️</button>
+                        <button onClick={()=>handleDelete(d.id)} style={{padding:"4px 8px",background:"#fef2f2",border:"none",borderRadius:8,cursor:"pointer",fontSize:13}}>🗑️</button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )}
+
+    {/* LANÇAR */}
+    {tab==="lancar"&&(
+      <div style={{maxWidth:600,margin:"0 auto"}}>
+        {/* Steps */}
+        <div style={{display:"flex",alignItems:"center",marginBottom:24}}>
+          {steps.map((s,i)=>(
+            <div key={i} style={{display:"flex",alignItems:"center",flex:i<steps.length-1?1:"none"}}>
+              <div style={{display:"flex",flexDirection:"column",alignItems:"center"}}>
+                <button onClick={()=>setStep(i)} style={{width:32,height:32,borderRadius:"50%",border:"none",fontWeight:700,fontSize:12,cursor:"pointer",background:step===i?"#2563eb":step>i?"#10b981":"#e2e8f0",color:step>=i?"#fff":"#94a3b8"}}>{step>i?"✓":i+1}</button>
+                <span style={{fontSize:10,marginTop:4,fontWeight:600,color:step===i?"#2563eb":"#94a3b8",whiteSpace:"nowrap"}}>{s}</span>
+              </div>
+              {i<steps.length-1&&<div style={{flex:1,height:2,margin:"0 8px",marginBottom:14,background:step>i?"#10b981":"#e2e8f0"}}/>}
+            </div>
+          ))}
+        </div>
+
+        <div style={{background:"#fff",borderRadius:16,padding:20,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
+          {step===0&&(
+            <div>
+              <div style={{fontWeight:700,fontSize:14,marginBottom:14}}>📅 Período</div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12}}>
+                <div><label style={{fontSize:11,color:"#94a3b8",display:"block",marginBottom:4,fontWeight:500}}>Ano</label><input type="number" value={form.ano} onChange={e=>setForm({...form,ano:e.target.value})} style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"8px 12px",fontSize:13,outline:"none",boxSizing:"border-box"}}/></div>
+                <div><label style={{fontSize:11,color:"#94a3b8",display:"block",marginBottom:4,fontWeight:500}}>Mês</label><select value={form.mes} onChange={e=>setForm({...form,mes:e.target.value})} style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"8px 12px",fontSize:13,outline:"none",boxSizing:"border-box"}}>{mesesOrdem.map(m=><option key={m}>{m}</option>)}</select></div>
+                <div><label style={{fontSize:11,color:"#94a3b8",display:"block",marginBottom:4,fontWeight:500}}>Semana</label><select value={form.semana} onChange={e=>setForm({...form,semana:e.target.value})} style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"8px 12px",fontSize:13,outline:"none",boxSizing:"border-box"}}>{[1,2,3,4,5].map(s=><option key={s}>{s}</option>)}</select></div>
+              </div>
+            </div>
+          )}
+          {step===1&&(
+            <div>
+              <div style={{fontWeight:700,fontSize:14,marginBottom:14}}>📈 Resultados</div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+                {[{k:"leads",l:"👥 Leads"},{k:"agend",l:"📅 Agendamentos"},{k:"atend",l:"✅ Atendimentos"},{k:"receita",l:"💵 Receita (R$)"},{k:"investTrafego",l:"📢 Invest. Tráfego (R$)"},{k:"custoAtend",l:"🧾 Custo Atendimentos (R$)"}].map(({k,l})=>(
+                  <div key={k}><label style={{fontSize:11,color:"#94a3b8",display:"block",marginBottom:4,fontWeight:500}}>{l}</label><input type="number" placeholder="0" value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})} style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"8px 12px",fontSize:13,outline:"none",boxSizing:"border-box"}}/></div>
+                ))}
+              </div>
+              {(form.receita||form.investTrafego||form.custoAtend)&&(
+                <div style={{marginTop:12,padding:"10px 14px",background:"#f8fafc",borderRadius:10,border:"1px solid #e2e8f0",fontSize:12}}>
+                  Lucro estimado: <strong style={{color:Number(form.receita||0)-Number(form.investTrafego||0)-Number(form.custoAtend||0)>=0?"#10b981":"#ef4444"}}>{fmtBR(Number(form.receita||0)-Number(form.investTrafego||0)-Number(form.custoAtend||0))}</strong>
+                </div>
+              )}
+            </div>
+          )}
+          {step===2&&(
+            <div>
+              <div style={{fontWeight:700,fontSize:14,marginBottom:14}}>🎯 Metas da Semana</div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+                {[{k:"leads",l:"👥 Meta Leads"},{k:"agend",l:"📅 Meta Agendamentos"},{k:"atend",l:"✅ Meta Atendimentos"},{k:"receita",l:"💵 Meta Receita (R$)"}].map(({k,l})=>(
+                  <div key={k}><label style={{fontSize:11,color:"#94a3b8",display:"block",marginBottom:4,fontWeight:500}}>{l}</label><input type="number" placeholder="0" value={form.metas[k]} onChange={e=>setForm({...form,metas:{...form.metas,[k]:e.target.value}})} style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"8px 12px",fontSize:13,outline:"none",boxSizing:"border-box"}}/></div>
+                ))}
+              </div>
+              <div style={{marginTop:12,fontSize:11,color:"#94a3b8",background:"#f8fafc",padding:"8px 12px",borderRadius:10}}>💡 Mínima (80%), Ideal (100%) e Super meta (120%) são calculadas automaticamente.</div>
+            </div>
+          )}
+          {step===3&&(
+            <div>
+              <div style={{fontWeight:700,fontSize:14,marginBottom:14}}>👥 Equipe</div>
+              {form.equipe.length>0&&(
+                <div style={{marginBottom:12}}>
+                  {form.equipe.map((m,i)=>(
+                    <div key={i} style={{display:"flex",alignItems:"center",gap:8,background:"#f8fafc",borderRadius:10,padding:"8px 12px",marginBottom:6,border:"1px solid #e2e8f0"}}>
+                      <div style={{width:28,height:28,borderRadius:8,background:"#dbeafe",color:"#1d4ed8",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:700,fontSize:12}}>{m.nome[0]}</div>
+                      <span style={{fontWeight:600,fontSize:13,flex:1,color:"#1e293b"}}>{m.nome}</span>
+                      <span style={{fontSize:11,background:"#f5f3ff",color:"#7c3aed",padding:"2px 8px",borderRadius:99}}>{m.leads} leads</span>
+                      <span style={{fontSize:11,background:"#eff6ff",color:"#1d4ed8",padding:"2px 8px",borderRadius:99}}>{m.agend} agend.</span>
+                      <span style={{fontSize:11,background:"#ecfdf5",color:"#065f46",padding:"2px 8px",borderRadius:99}}>{m.atend} atend.</span>
+                      <button onClick={()=>setForm({...form,equipe:form.equipe.filter((_,idx)=>idx!==i)})} style={{background:"none",border:"none",cursor:"pointer",color:"#ef4444",fontSize:16}}>×</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div style={{display:"grid",gridTemplateColumns:"2fr 1fr 1fr 1fr",gap:8,marginBottom:8}}>
+                <div><label style={{fontSize:11,color:"#94a3b8",display:"block",marginBottom:3}}>Nome</label><input placeholder="Ex: Ana" value={membro.nome} onChange={e=>setMembro({...membro,nome:e.target.value})} style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"7px 10px",fontSize:12,outline:"none",boxSizing:"border-box"}}/></div>
+                {[{k:"leads",l:"Leads"},{k:"agend",l:"Agend."},{k:"atend",l:"Atend."}].map(({k,l})=>(
+                  <div key={k}><label style={{fontSize:11,color:"#94a3b8",display:"block",marginBottom:3}}>{l}</label><input type="number" placeholder="0" value={membro[k]} onChange={e=>setMembro({...membro,[k]:e.target.value})} style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"7px 10px",fontSize:12,outline:"none",boxSizing:"border-box"}}/></div>
+                ))}
+              </div>
+              <button onClick={addMembro} style={{padding:"7px 14px",background:"#f1f5f9",border:"none",borderRadius:10,fontSize:12,fontWeight:600,cursor:"pointer",color:"#475569",marginBottom:4}}>+ Adicionar membro</button>
+            </div>
+          )}
+
+          <div style={{display:"flex",justifyContent:"space-between",marginTop:20,paddingTop:16,borderTop:"1px solid #f1f5f9"}}>
+            <button onClick={()=>setStep(s=>Math.max(0,s-1))} style={{padding:"8px 18px",border:"1px solid #e2e8f0",borderRadius:10,background:"#fff",fontSize:13,fontWeight:600,cursor:"pointer",color:"#64748b",opacity:step===0?.4:1}}>← Anterior</button>
+            {step<3?(
+              <button onClick={()=>setStep(s=>s+1)} style={{padding:"8px 20px",background:"#2563eb",color:"#fff",border:"none",borderRadius:10,fontSize:13,fontWeight:700,cursor:"pointer"}}>Próximo →</button>
+            ):(
+              <button onClick={handleSave} style={{padding:"8px 20px",background:"#10b981",color:"#fff",border:"none",borderRadius:10,fontSize:13,fontWeight:700,cursor:"pointer"}}>💾 {editId?"Salvar Alterações":"Salvar Semana"}</button>
+            )}
+          </div>
+        </div>
+      </div>
+    )}
+  </div>
+</div>
+```
+
+);
+}
+
+ReactDOM.createRoot(document.getElementById(“root”)).render(<App/>);
+</script>
+
+</body>
+</html>
