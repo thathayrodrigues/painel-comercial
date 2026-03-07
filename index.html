@@ -38,6 +38,21 @@ const fmtK  = v => Number(v||0)>=1000?`R$${(Number(v)/1000).toFixed(1)}k`:`R$${N
 const emptyForm = {ano:2025,mes:"Março",semana:1,leads:"",agend:"",atend:"",receita:"",investTrafego:"",custoAtend:"",metas:{leads:"",agend:"",atend:"",receita:""},equipe:[]};
 const emptyMembro = {nome:"",leads:"",agend:"",atend:""};
 
+const dadosIniciais = [
+  {id:1,ano:2025,mes:"Janeiro",semana:1,leads:120,agend:22,atend:9,receita:18000,investTrafego:3200,custoAtend:1800,metas:{leads:100,agend:20,atend:8,receita:15000},equipe:[{nome:"Ana",leads:60,agend:12,atend:5},{nome:"Bruno",leads:60,agend:10,atend:4}]},
+  {id:2,ano:2025,mes:"Janeiro",semana:2,leads:98,agend:18,atend:7,receita:14500,investTrafego:2800,custoAtend:1500,metas:{leads:100,agend:20,atend:8,receita:15000},equipe:[{nome:"Ana",leads:50,agend:10,atend:4},{nome:"Bruno",leads:48,agend:8,atend:3}]},
+  {id:3,ano:2025,mes:"Janeiro",semana:3,leads:135,agend:25,atend:11,receita:22000,investTrafego:3500,custoAtend:2000,metas:{leads:100,agend:20,atend:8,receita:15000},equipe:[{nome:"Ana",leads:70,agend:14,atend:6},{nome:"Bruno",leads:65,agend:11,atend:5}]},
+  {id:4,ano:2025,mes:"Janeiro",semana:4,leads:110,agend:20,atend:8,receita:16000,investTrafego:3000,custoAtend:1600,metas:{leads:100,agend:20,atend:8,receita:15000},equipe:[{nome:"Ana",leads:55,agend:11,atend:4},{nome:"Bruno",leads:55,agend:9,atend:4}]},
+  {id:5,ano:2025,mes:"Fevereiro",semana:1,leads:145,agend:28,atend:13,receita:26000,investTrafego:4000,custoAtend:2200,metas:{leads:120,agend:25,atend:10,receita:20000},equipe:[{nome:"Ana",leads:75,agend:15,atend:7},{nome:"Bruno",leads:70,agend:13,atend:6}]},
+  {id:6,ano:2025,mes:"Fevereiro",semana:2,leads:130,agend:24,atend:10,receita:20000,investTrafego:3800,custoAtend:2000,metas:{leads:120,agend:25,atend:10,receita:20000},equipe:[{nome:"Ana",leads:65,agend:12,atend:5},{nome:"Bruno",leads:65,agend:12,atend:5}]},
+  {id:7,ano:2025,mes:"Fevereiro",semana:3,leads:160,agend:30,atend:14,receita:28000,investTrafego:4200,custoAtend:2400,metas:{leads:120,agend:25,atend:10,receita:20000},equipe:[{nome:"Ana",leads:85,agend:17,atend:8},{nome:"Bruno",leads:75,agend:13,atend:6}]},
+  {id:8,ano:2025,mes:"Fevereiro",semana:4,leads:118,agend:21,atend:9,receita:18500,investTrafego:3600,custoAtend:1900,metas:{leads:120,agend:25,atend:10,receita:20000},equipe:[{nome:"Ana",leads:60,agend:11,atend:5},{nome:"Bruno",leads:58,agend:10,atend:4}]},
+  {id:9,ano:2025,mes:"Março",semana:1,leads:170,agend:32,atend:15,receita:30000,investTrafego:4500,custoAtend:2600,metas:{leads:150,agend:30,atend:12,receita:25000},equipe:[{nome:"Ana",leads:90,agend:18,atend:8},{nome:"Bruno",leads:80,agend:14,atend:7}]},
+  {id:10,ano:2025,mes:"Março",semana:2,leads:155,agend:28,atend:12,receita:24000,investTrafego:4000,custoAtend:2200,metas:{leads:150,agend:30,atend:12,receita:25000},equipe:[{nome:"Ana",leads:80,agend:15,atend:6},{nome:"Bruno",leads:75,agend:13,atend:6}]},
+  {id:11,ano:2025,mes:"Março",semana:3,leads:185,agend:35,atend:17,receita:34000,investTrafego:4800,custoAtend:2800,metas:{leads:150,agend:30,atend:12,receita:25000},equipe:[{nome:"Ana",leads:95,agend:19,atend:9},{nome:"Bruno",leads:90,agend:16,atend:8}]},
+  {id:12,ano:2025,mes:"Março",semana:4,leads:140,agend:26,atend:11,receita:22000,investTrafego:3900,custoAtend:2100,metas:{leads:150,agend:30,atend:12,receita:25000},equipe:[{nome:"Ana",leads:72,agend:14,atend:6},{nome:"Bruno",leads:68,agend:12,atend:5}]},
+];
+
 const calcAlerta = d => {
   if(!d.leads) return {tipo:"neutro",msg:"Sem dados"};
   const cAg=d.agend/d.leads, cV=d.agend>0?d.atend/d.agend:0;
@@ -104,7 +119,7 @@ const CustomTip = ({active,payload,label}) => {
 };
 
 function Dashboard() {
-  const [dados, setDados] = useState(()=>{try{const s=localStorage.getItem("painel_v4");return s?JSON.parse(s):[];}catch{return [];}});
+  const [dados, setDados] = useState(()=>{try{const s=localStorage.getItem("painel_v4");return s?JSON.parse(s):dadosIniciais;}catch{return dadosIniciais;}});
   const [tab, setTab] = useState("overview");
   const [view, setView] = useState("meses");
   const [anoSel, setAnoSel] = useState("Todos");
