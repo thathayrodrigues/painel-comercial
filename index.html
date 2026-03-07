@@ -9,6 +9,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/recharts/2.8.0/Recharts.min.js"></script>
 <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/lucide-react@0.263.1/dist/umd/lucide-react.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
 <style>
   body { font-family: 'Inter', system-ui, sans-serif; background: #f8fafc; }
@@ -22,58 +23,66 @@
 <body>
 <div id="root"></div>
 <script type="text/babel">
-const { useState, useMemo, useEffect, useCallback } = React;
+const { useState, useMemo, useEffect } = React;
 const {
   BarChart, Bar, LineChart, Line, AreaChart, Area,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   Legend, ReferenceLine, ComposedChart
 } = Recharts;
+const { TrendingUp, TrendingDown, Users, DollarSign, Target, Plus, Trash2, Save, Bell, Download, AlertTriangle, CheckCircle, ArrowUpRight, ArrowDownRight, ChevronRight } = LucideReact;
 
 const mesesOrdem = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const fmtBR = v => `R$ ${Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:0})}`;
 const fmtK  = v => Number(v||0)>=1000?`R$${(Number(v)/1000).toFixed(1)}k`:`R$${Number(v||0)}`;
 
-const emptyForm = {ano:new Date().getFullYear(),mes:mesesOrdem[new Date().getMonth()],semana:1,leads:"",agend:"",atend:"",receita:"",investTrafego:"",custoAtend:"",metas:{leads:"",agend:"",atend:"",receita:""},equipe:[]};
+const emptyForm = {ano:2025,mes:"Março",semana:1,leads:"",agend:"",atend:"",receita:"",investTrafego:"",custoAtend:"",metas:{leads:"",agend:"",atend:"",receita:""},equipe:[]};
 const emptyMembro = {nome:"",leads:"",agend:"",atend:""};
 
 const calcAlerta = d => {
   if(!d.leads) return {tipo:"neutro",msg:"Sem dados"};
   const cAg=d.agend/d.leads, cV=d.agend>0?d.atend/d.agend:0;
-  if(cAg>=0.15&&cV>=0.4) return {tipo:"ok",msg:"Ótimo desempenho"};
-  if(cAg<0.05||cV<0.1)   return {tipo:"critico",msg:"Atenção urgente"};
-  return {tipo:"atencao",msg:"Pode melhorar"};
+  if(cAg<0.1) return {tipo:"critico",msg:"Baixa Conv. Agend."};
+  if(cV<0.3)  return {tipo:"critico",msg:"Baixa Conv. Vendas"};
+  if(cAg>=0.15&&cV>=0.4) return {tipo:"ok",msg:"Funil Saudável"};
+  return {tipo:"atencao",msg:"Em Observação"};
 };
-const alertStyle={ok:"background:#d1fae5;color:#065f46;border:1px solid #a7f3d0",critico:"background:#fee2e2;color:#991b1b;border:1px solid #fca5a5",atencao:"background:#fef3c7;color:#92400e;border:1px solid #fde68a",neutro:"background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0"};
-const alertIcon={ok:"✅",critico:"🔴",atencao:"🟡",neutro:"⚪"};
 
-const ProgressBar = ({label,valor,min,ideal,sup,fmtFn}) => {
-  const f = fmtFn||((v)=>v);
+const alertCls = {ok:"bg-emerald-100 text-emerald-700 border border-emerald-200", critico:"bg-red-100 text-red-700 border border-red-200", atencao:"bg-amber-100 text-amber-700 border border-amber-200", neutro:"bg-gray-100 text-gray-500 border border-gray-200"};
+const alertIcon = {ok:"✅",critico:"🔴",atencao:"🟡",neutro:"⚪"};
+
+const calcScore = (leads, agend, atend, margem, pctMeta) => {
+  let s = 0;
+  const cAg = leads>0?agend/leads:0, cV = agend>0?atend/agend:0;
+  s += Math.min(cAg/0.3, 1) * 30;
+  s += Math.min(cV/0.6, 1) * 30;
+  s += Math.min(margem/50, 1) * 20;
+  s += Math.min(pctMeta/100, 1) * 20;
+  return Math.round(s);
+};
+
+const scoreCor = s => s>=80?"#10b981":s>=60?"#3b82f6":s>=40?"#f59e0b":"#ef4444";
+const scoreLabel = s => s>=80?"🏆 Excelente":s>=60?"✅ Bom":s>=40?"🟡 Atenção":"🔴 Crítico";
+
+const ProgressBar = ({label, valor, min, ideal, sup, fmtFn}) => {
+  const f = fmtFn||(v=>v);
   const max = sup*1.15;
-  const pV=Math.min((valor/max)*100,100);
-  const pMin=Math.min((min/max)*100,100);
-  const pIdeal=Math.min((ideal/max)*100,100);
-  const pSup=Math.min((sup/max)*100,100);
-  const cor=valor>=sup?"#10b981":valor>=ideal?"#3b82f6":valor>=min?"#f59e0b":"#ef4444";
-  const status=valor>=sup?"🏆 Super Meta!":valor>=ideal?"✅ Meta Ideal":valor>=min?"🟡 Mínima":"🔴 Abaixo";
+  const pV=Math.min((valor/max)*100,100), pMin=Math.min((min/max)*100,100), pIdeal=Math.min((ideal/max)*100,100), pSup=Math.min((sup/max)*100,100);
+  const cor = valor>=sup?"#10b981":valor>=ideal?"#3b82f6":valor>=min?"#f59e0b":"#ef4444";
+  const status = valor>=sup?"🏆 Super Meta!":valor>=ideal?"✅ Ideal":valor>=min?"🟡 Mínima":"🔴 Abaixo";
   return (
-    <div style={{marginBottom:20}}>
-      <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
-        <span style={{fontSize:13,fontWeight:600,color:"#374151"}}>{label}</span>
-        <div style={{display:"flex",gap:10,alignItems:"center"}}>
-          <span style={{fontSize:12,fontWeight:700,color:cor}}>{f(valor)}</span>
-          <span style={{fontSize:11,padding:"2px 8px",borderRadius:99,background:cor+"22",color:cor,fontWeight:600}}>{status}</span>
-        </div>
+    <div className="mb-5">
+      <div className="flex justify-between items-center mb-1.5">
+        <span className="text-sm font-semibold text-gray-700">{label}</span>
+        <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{color:cor,background:cor+'20'}}>{f(valor)} · {status}</span>
       </div>
-      <div style={{position:"relative",height:10,background:"#f1f5f9",borderRadius:99,overflow:"hidden"}}>
-        <div style={{position:"absolute",left:0,top:0,height:"100%",width:`${pV}%`,background:cor,borderRadius:99,transition:"width .5s"}}/>
-        {[{p:pMin,c:"#f59e0b"},{p:pIdeal,c:"#3b82f6"},{p:pSup,c:"#10b981"}].map(({p,c},i)=>(
-          <div key={i} style={{position:"absolute",left:`${p}%`,top:0,width:2,height:"100%",background:c,opacity:.7}}/>
+      <div className="relative w-full h-5 bg-gray-100 rounded-full overflow-hidden">
+        <div className="absolute h-full rounded-full transition-all duration-700" style={{width:`${pV}%`,background:cor,opacity:.85}}/>
+        {[pMin,pIdeal,pSup].map((p,i)=>(
+          <div key={i} className="absolute top-0 h-full w-0.5 opacity-70" style={{left:`${p}%`,background:["#f59e0b","#3b82f6","#10b981"][i]}}/>
         ))}
       </div>
-      <div style={{display:"flex",gap:14,marginTop:5,fontSize:10,color:"#94a3b8"}}>
-        <span>Mín: <b style={{color:"#f59e0b"}}>{f(min)}</b></span>
-        <span>Ideal: <b style={{color:"#3b82f6"}}>{f(ideal)}</b></span>
-        <span>Super: <b style={{color:"#10b981"}}>{f(sup)}</b></span>
+      <div className="flex justify-between text-xs mt-1 text-gray-400">
+        <span>0</span><span className="text-yellow-500">Mín: {f(min)}</span><span className="text-blue-500">Ideal: {f(ideal)}</span><span className="text-emerald-500">Super: {f(sup)}</span>
       </div>
     </div>
   );
@@ -82,158 +91,70 @@ const ProgressBar = ({label,valor,min,ideal,sup,fmtFn}) => {
 const CustomTip = ({active,payload,label}) => {
   if(!active||!payload?.length) return null;
   return (
-    <div style={{background:"#1e293b",borderRadius:10,padding:"10px 14px",fontSize:12,color:"#fff",boxShadow:"0 8px 30px rgba(0,0,0,.3)"}}>
-      <div style={{fontWeight:700,marginBottom:6,color:"#94a3b8"}}>{label}</div>
+    <div className="bg-white border border-gray-200 rounded-2xl p-3 shadow-xl text-xs min-w-32">
+      <p className="font-bold text-gray-700 mb-2 border-b pb-1">{label}</p>
       {payload.map((p,i)=>(
-        <div key={i} style={{display:"flex",alignItems:"center",gap:6,marginBottom:2}}>
-          <div style={{width:8,height:8,borderRadius:"50%",background:p.color}}/>
-          <span style={{color:"#cbd5e1"}}>{p.name}:</span>
-          <span style={{fontWeight:700}}>{typeof p.value==="number"&&p.value>100?fmtBR(p.value):p.value}</span>
+        <div key={i} className="flex justify-between gap-3 mb-0.5">
+          <span style={{color:p.color}}>{p.name}</span>
+          <span className="font-semibold">{["receita","lucro","invest"].some(k=>p.dataKey&&p.dataKey.includes(k))?fmtBR(p.value):p.value}</span>
         </div>
       ))}
     </div>
   );
 };
 
-// ── Tela de configuração ──────────────────────────────────────
-const SetupScreen = ({onConnect}) => {
-  const [url, setUrl] = useState('');
-  const [step, setStep] = useState(0);
-  const steps = [
-    {
-      icon:"📋", title:"Crie a planilha",
-      desc:"Abra o Google Sheets e crie uma planilha nova. Pode nomear como quiser (ex: Painel Clínica)."
-    },
-    {
-      icon:"⚙️", title:"Abra o Apps Script",
-      desc:'Dentro da planilha, clique em "Extensões" → "Apps Script". Apague o código que aparecer.'
-    },
-    {
-      icon:"📄", title:"Cole o código",
-      desc:'Copie o conteúdo do arquivo apps-script.js do repositório e cole no editor. Salve com Ctrl+S.'
-    },
-    {
-      icon:"🚀", title:"Publique como Web App",
-      desc:'Clique em "Implantar" → "Nova implantação". Tipo: Web App. Acesso: Qualquer pessoa. Clique em Implantar e copie a URL gerada.'
-    },
-  ];
-  return (
-    <div style={{minHeight:"100vh",background:"#f8fafc",display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
-      <div style={{maxWidth:520,width:"100%"}}>
-        <div style={{textAlign:"center",marginBottom:32}}>
-          <div style={{width:56,height:56,borderRadius:16,background:"#2563eb",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontWeight:700,fontSize:22,margin:"0 auto 16px"}}>PC</div>
-          <div style={{fontSize:22,fontWeight:800,color:"#0f172a",marginBottom:6}}>Conectar ao Google Sheets</div>
-          <div style={{fontSize:14,color:"#64748b"}}>Seus dados ficam na sua planilha, acessíveis de qualquer lugar.</div>
-        </div>
-
-        <div style={{background:"#fff",borderRadius:20,padding:24,boxShadow:"0 4px 24px rgba(0,0,0,.08)",border:"1px solid #e2e8f0",marginBottom:16}}>
-          <div style={{display:"flex",gap:8,marginBottom:20}}>
-            {steps.map((_,i)=>(
-              <div key={i} onClick={()=>setStep(i)} style={{flex:1,height:4,borderRadius:99,background:i<=step?"#2563eb":"#e2e8f0",cursor:"pointer",transition:"background .2s"}}/>
-            ))}
-          </div>
-          <div style={{fontSize:28,marginBottom:8}}>{steps[step].icon}</div>
-          <div style={{fontSize:15,fontWeight:700,color:"#0f172a",marginBottom:6}}>{steps[step].title}</div>
-          <div style={{fontSize:13,color:"#64748b",lineHeight:1.6,marginBottom:16}}>{steps[step].desc}</div>
-          <div style={{display:"flex",justifyContent:"space-between"}}>
-            <button onClick={()=>setStep(s=>Math.max(0,s-1))} style={{padding:"8px 18px",border:"1px solid #e2e8f0",borderRadius:10,background:"#fff",fontSize:13,fontWeight:600,cursor:"pointer",color:"#64748b",opacity:step===0?.3:1}} disabled={step===0}>← Anterior</button>
-            {step<steps.length-1
-              ? <button onClick={()=>setStep(s=>s+1)} style={{padding:"8px 20px",background:"#2563eb",color:"#fff",border:"none",borderRadius:10,fontSize:13,fontWeight:700,cursor:"pointer"}}>Próximo →</button>
-              : <span style={{fontSize:12,color:"#94a3b8",alignSelf:"center"}}>Cole a URL abaixo ↓</span>
-            }
-          </div>
-        </div>
-
-        <div style={{background:"#fff",borderRadius:16,padding:20,boxShadow:"0 2px 12px rgba(0,0,0,.06)",border:"1px solid #e2e8f0"}}>
-          <label style={{fontSize:12,fontWeight:600,color:"#374151",display:"block",marginBottom:8}}>URL do Apps Script</label>
-          <input
-            value={url}
-            onChange={e=>setUrl(e.target.value)}
-            placeholder="https://script.google.com/macros/s/.../exec"
-            style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"10px 14px",fontSize:13,outline:"none",boxSizing:"border-box",marginBottom:12}}
-          />
-          <button
-            onClick={()=>{ if(url.trim()) onConnect(url.trim()); }}
-            disabled={!url.trim()}
-            style={{width:"100%",padding:"11px",background:url.trim()?"#2563eb":"#e2e8f0",color:url.trim()?"#fff":"#94a3b8",border:"none",borderRadius:12,fontSize:14,fontWeight:700,cursor:url.trim()?"pointer":"default",transition:"background .2s"}}
-          >
-            🔗 Conectar Planilha
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-// ── App principal ─────────────────────────────────────────────
-function App() {
-  const [scriptUrl, setScriptUrl] = useState(() => localStorage.getItem('gs_url') || '');
-  const [dados, setDados]         = useState([]);
-  const [loading, setLoading]     = useState(false);
-  const [syncing, setSyncing]     = useState(false);
-  const [tab, setTab]             = useState("overview");
-  const [view, setView]           = useState("semanas");
-  const [anoSel, setAnoSel]       = useState("Todos");
-  const [mesSel, setMesSel]       = useState("Todos");
-  const [form, setForm]           = useState(emptyForm);
-  const [editId, setEditId]       = useState(null);
-  const [membro, setMembro]       = useState(emptyMembro);
-  const [notifs, setNotifs]       = useState([]);
+function Dashboard() {
+  const [dados, setDados] = useState(()=>{try{const s=localStorage.getItem("painel_v4");return s?JSON.parse(s):[];}catch{return [];}});
+  const [tab, setTab] = useState("overview");
+  const [view, setView] = useState("meses");
+  const [anoSel, setAnoSel] = useState("Todos");
+  const [mesSel, setMesSel] = useState("Todos");
+  const [form, setForm] = useState(emptyForm);
+  const [editId, setEditId] = useState(null);
+  const [membro, setMembro] = useState(emptyMembro);
+  const [notifs, setNotifs] = useState([]);
+  const [lidas, setLidas] = useState(()=>{try{const s=localStorage.getItem("notifs_lidas");return s?JSON.parse(s):[];}catch{return [];}});
   const [showNotifs, setShowNotifs] = useState(false);
-  const [toast, setToast]         = useState("");
-  const [step, setStep]           = useState(0);
-  const [showConfig, setShowConfig] = useState(false);
+  const [toast, setToast] = useState("");
+  const [step, setStep] = useState(0);
 
-  const showToast = msg => { setToast(msg); setTimeout(()=>setToast(""),2800); };
+  useEffect(()=>{
+    try{localStorage.setItem("painel_v4",JSON.stringify(dados));}catch{}
+    const al=[];
+    dados.slice(-4).forEach(d=>{
+      const a=calcAlerta(d);
+      if(a.tipo==="critico") al.push({msg:`${d.mes} S${d.semana}: ${a.msg}`,tipo:"critico"});
+      const l=Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0);
+      const mg=Number(d.receita||0)>0?(l/Number(d.receita))*100:0;
+      if(mg<10&&Number(d.receita||0)>0) al.push({msg:`${d.mes} S${d.semana}: Margem crítica (${mg.toFixed(1)}%)`,tipo:"critico"});
+    });
+    setNotifs(al);
+  },[dados]);
 
-  const api = useCallback(async (action, data=null) => {
-    let url = scriptUrl + '?action=' + action;
-    if (data) url += '&data=' + encodeURIComponent(JSON.stringify(data));
-    const res = await fetch(url);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    return res.json();
-  }, [scriptUrl]);
+  const naoLidas = useMemo(()=>notifs.filter(n=>!lidas.includes(n.msg)),[notifs,lidas]);
 
-  const loadData = useCallback(async () => {
-    if (!scriptUrl) return;
-    setLoading(true);
-    try {
-      const res = await api('getData');
-      if (res.data) {
-        setDados(res.data);
-        // Alertas
-        const al = [];
-        res.data.forEach(d => {
-          const a = calcAlerta(d);
-          const l = Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0);
-          const mg = Number(d.receita||0)>0?(l/Number(d.receita))*100:0;
-          if(a.tipo==="critico") al.push({tipo:"critico",msg:`${d.mes} S${d.semana}: ${a.msg}`});
-          if(mg<10&&d.receita>0)  al.push({tipo:"critico",msg:`${d.mes} S${d.semana}: Margem baixa (${mg.toFixed(1)}%)`});
-        });
-        setNotifs(al);
-      }
-      if (res.error) showToast('❌ ' + res.error);
-    } catch(e) {
-      showToast('❌ Erro ao carregar dados. Verifique a URL.');
-    }
-    setLoading(false);
-  }, [scriptUrl, api]);
+  const marcarLidas = () => {
+    const ids = notifs.map(n=>n.msg);
+    setLidas(ids);
+    try{localStorage.setItem("notifs_lidas",JSON.stringify(ids));}catch{}
+  };
 
-  useEffect(() => { loadData(); }, [loadData]);
-
-  const anos      = useMemo(()=>[...new Set(dados.map(d=>d.ano))].sort(),[dados]);
+  const anos = useMemo(()=>[...new Set(dados.map(d=>d.ano))].sort(),[dados]);
   const mesesDisp = useMemo(()=>{
     const base=anoSel==="Todos"?dados:dados.filter(d=>d.ano===Number(anoSel));
     return [...new Set(base.map(d=>d.mes))].sort((a,b)=>mesesOrdem.indexOf(a)-mesesOrdem.indexOf(b));
   },[dados,anoSel]);
+
   const filtrados = useMemo(()=>dados.filter(d=>
     (anoSel==="Todos"||d.ano===Number(anoSel))&&(mesSel==="Todos"||d.mes===mesSel)
-  ),[dados,anoSel,mesSel]);
+  ).sort((a,b)=>a.ano-b.ano||mesesOrdem.indexOf(a.mes)-mesesOrdem.indexOf(b.mes)||a.semana-b.semana),[dados,anoSel,mesSel]);
+
   const T = useMemo(()=>filtrados.reduce((acc,d)=>({
-    leads:acc.leads+Number(d.leads||0),agend:acc.agend+Number(d.agend||0),
-    atend:acc.atend+Number(d.atend||0),receita:acc.receita+Number(d.receita||0),
-    investTrafego:acc.investTrafego+Number(d.investTrafego||0),custoAtend:acc.custoAtend+Number(d.custoAtend||0)
-  }),{leads:0,agend:0,atend:0,receita:0,investTrafego:0,custoAtend:0}),[filtrados]);
+    receita:acc.receita+Number(d.receita||0), investTrafego:acc.investTrafego+Number(d.investTrafego||0),
+    custoAtend:acc.custoAtend+Number(d.custoAtend||0), leads:acc.leads+Number(d.leads||0),
+    agend:acc.agend+Number(d.agend||0), atend:acc.atend+Number(d.atend||0),
+  }),{receita:0,investTrafego:0,custoAtend:0,leads:0,agend:0,atend:0}),[filtrados]);
+
   const custoTotal=T.investTrafego+T.custoAtend;
   const lucro=T.receita-custoTotal;
   const margem=T.receita>0?(lucro/T.receita)*100:0;
@@ -243,90 +164,115 @@ function App() {
   const roi=custoTotal>0?(lucro/custoTotal)*100:0;
   const taxaAg=T.leads>0?(T.agend/T.leads)*100:0;
   const taxaV=T.agend>0?(T.atend/T.agend)*100:0;
+
   const metasTotais = useMemo(()=>filtrados.reduce((acc,d)=>({
-    leads:acc.leads+Number(d.metas?.leads||0),agend:acc.agend+Number(d.metas?.agend||0),
-    atend:acc.atend+Number(d.metas?.atend||0),receita:acc.receita+Number(d.metas?.receita||0)
+    leads:acc.leads+Number(d.metas&&d.metas.leads||0), agend:acc.agend+Number(d.metas&&d.metas.agend||0),
+    atend:acc.atend+Number(d.metas&&d.metas.atend||0), receita:acc.receita+Number(d.metas&&d.metas.receita||0),
   }),{leads:0,agend:0,atend:0,receita:0}),[filtrados]);
+
+  const pctMeta = metasTotais.receita>0?(T.receita/metasTotais.receita)*100:0;
+  const score = calcScore(T.leads, T.agend, T.atend, margem, pctMeta);
+
   const equipe = useMemo(()=>{
     const map={};
     filtrados.forEach(d=>(d.equipe||[]).forEach(m=>{
-      if(!map[m.nome])map[m.nome]={nome:m.nome,leads:0,agend:0,atend:0};
-      map[m.nome].leads+=Number(m.leads||0);
-      map[m.nome].agend+=Number(m.agend||0);
-      map[m.nome].atend+=Number(m.atend||0);
+      if(!map[m.nome]) map[m.nome]={nome:m.nome,leads:0,agend:0,atend:0};
+      map[m.nome].leads+=Number(m.leads||0); map[m.nome].agend+=Number(m.agend||0); map[m.nome].atend+=Number(m.atend||0);
     }));
-    return Object.values(map).map(m=>({...m,
-      convAg:m.leads>0?((m.agend/m.leads)*100).toFixed(1):0,
-      convV:m.agend>0?((m.atend/m.agend)*100).toFixed(1):0
-    }));
+    return Object.values(map).map(m=>({...m,convAg:m.leads>0?((m.agend/m.leads)*100).toFixed(1):0,convV:m.agend>0?((m.atend/m.agend)*100).toFixed(1):0}));
   },[filtrados]);
-  const grafDados = useMemo(()=>{
-    if(view==="semanas") return filtrados.map(d=>({label:`${d.mes.slice(0,3)} S${d.semana}`,receita:Number(d.receita||0),lucro:Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0),leads:Number(d.leads||0),atend:Number(d.atend||0),invest:Number(d.investTrafego||0)+Number(d.custoAtend||0)}));
-    const map={};
+
+  const grafMeses = useMemo(()=>{
     const base=anoSel==="Todos"?dados:dados.filter(d=>d.ano===Number(anoSel));
-    base.forEach(d=>{const k=`${d.ano}-${d.mes}`;if(!map[k])map[k]={label:`${d.mes.slice(0,3)}/${String(d.ano).slice(2)}`,mes:d.mes,ano:d.ano,receita:0,lucro:0,leads:0,atend:0,invest:0};
-      map[k].receita+=Number(d.receita||0);
-      const l=Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0);
-      map[k].lucro+=l;map[k].leads+=Number(d.leads||0);map[k].atend+=Number(d.atend||0);
-      map[k].invest+=Number(d.investTrafego||0)+Number(d.custoAtend||0);
+    const map={};
+    base.forEach(d=>{
+      const k=`${d.ano}-${d.mes}`;
+      if(!map[k]) map[k]={label:`${d.mes.slice(0,3)}/${String(d.ano).slice(2)}`,mes:d.mes,ano:d.ano,receita:0,lucro:0,leads:0,atend:0,invest:0,meta:0};
+      map[k].receita+=Number(d.receita||0); map[k].invest+=Number(d.investTrafego||0)+Number(d.custoAtend||0);
+      map[k].lucro+=Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0);
+      map[k].leads+=Number(d.leads||0); map[k].atend+=Number(d.atend||0);
+      map[k].meta+=Number(d.metas&&d.metas.receita||0);
     });
-    if(view==="anos"){const mapa={};Object.values(map).forEach(m=>{if(!mapa[m.ano])mapa[m.ano]={label:String(m.ano),receita:0,lucro:0,leads:0,atend:0,invest:0};Object.keys(mapa[m.ano]).forEach(k=>{if(k!=="label")mapa[m.ano][k]+=m[k]||0;});});return Object.values(mapa).sort((a,b)=>a.label-b.label);}
-    return Object.values(map).sort((a,b)=>mesesOrdem.indexOf(a.mes)-mesesOrdem.indexOf(b.mes)||(a.ano-b.ano));
-  },[filtrados,view,anoSel,dados]);
-  const tendencia = useMemo(()=>{
-    const n=grafDados.length;if(n<2)return null;
-    const mx=grafDados.reduce((a,_,i)=>a+i,0)/n,my=grafDados.reduce((a,d)=>a+d.receita,0)/n;
-    const num=grafDados.reduce((a,d,i)=>a+(i-mx)*(d.receita-my),0);
-    const den=grafDados.reduce((a,_,i)=>a+(i-mx)**2,0);
-    const m=den?num/den:0,b2=my-m*mx;
-    return grafDados.map((d,i)=>({...d,tendencia:Math.max(0,m*i+b2)}));
-  },[grafDados]);
+    return Object.values(map).sort((a,b)=>a.ano-b.ano||mesesOrdem.indexOf(a.mes)-mesesOrdem.indexOf(b.mes));
+  },[dados,anoSel]);
 
-  const handleSave = async () => {
-    if(!form.mes||!form.semana||!form.ano) return;
-    const novo = {
-      ...form,
-      id: String(editId||Date.now()),
-      ano:Number(form.ano), semana:Number(form.semana),
-      leads:Number(form.leads||0), agend:Number(form.agend||0),
-      atend:Number(form.atend||0), receita:Number(form.receita||0),
-      investTrafego:Number(form.investTrafego||0), custoAtend:Number(form.custoAtend||0),
-      metas:{leads:Number(form.metas.leads||0),agend:Number(form.metas.agend||0),atend:Number(form.metas.atend||0),receita:Number(form.metas.receita||0)}
+  const grafAnos = useMemo(()=>{
+    const map={};
+    dados.forEach(d=>{
+      if(!map[d.ano]) map[d.ano]={label:String(d.ano),receita:0,lucro:0,leads:0,atend:0,invest:0};
+      map[d.ano].receita+=Number(d.receita||0); map[d.ano].invest+=Number(d.investTrafego||0)+Number(d.custoAtend||0);
+      map[d.ano].lucro+=Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0);
+      map[d.ano].leads+=Number(d.leads||0); map[d.ano].atend+=Number(d.atend||0);
+    });
+    return Object.values(map).sort((a,b)=>a.label-b.label);
+  },[dados]);
+
+  const grafDados = view==="anos"?grafAnos:grafMeses;
+
+  const comparativo = useMemo(()=>{
+    if(grafMeses.length<2) return [];
+    return grafMeses.map((m,i)=>{
+      const ant = grafMeses[i-1];
+      return {
+        ...m,
+        varReceita: ant&&ant.receita>0?((m.receita-ant.receita)/ant.receita*100).toFixed(1):null,
+        varLeads: ant&&ant.leads>0?((m.leads-ant.leads)/ant.leads*100).toFixed(1):null,
+      };
+    }).slice(1);
+  },[grafMeses]);
+
+  const previsao = useMemo(()=>{
+    const n=grafMeses.length; if(n<2) return null;
+    const calc = (key) => {
+      const mx=(n-1)/2, my=grafMeses.reduce((a,d)=>a+d[key],0)/n;
+      const num=grafMeses.reduce((a,d,i)=>a+(i-mx)*(d[key]-my),0);
+      const den=grafMeses.reduce((a,_,i)=>a+(i-mx)**2,0);
+      const m=den?num/den:0, b=my-m*mx;
+      return Math.max(0, Math.round(m*n+b));
     };
-    setSyncing(true);
-    try {
-      await api('save', novo);
-      await loadData();
-      setEditId(null); setForm(emptyForm); setStep(0); setTab("overview");
-      showToast(editId?"✅ Atualizado!":"✅ Semana salva!");
-    } catch(e) {
-      showToast('❌ Erro ao salvar. Tente novamente.');
-    }
-    setSyncing(false);
+    const mesIdx = mesesOrdem.indexOf(grafMeses[n-1].mes);
+    const proxMes = mesesOrdem[(mesIdx+1)%12];
+    const proxAno = mesIdx===11?grafMeses[n-1].ano+1:grafMeses[n-1].ano;
+    return { mes:`${proxMes} ${proxAno}`, receita:calc("receita"), lucro:calc("lucro"), leads:calc("leads"), atend:calc("atend") };
+  },[grafMeses]);
+
+  const resumo = useMemo(()=>{
+    if(!filtrados.length) return null;
+    const ult = filtrados[filtrados.length-1];
+    const l = Number(ult.receita||0)-Number(ult.investTrafego||0)-Number(ult.custoAtend||0);
+    const mg = Number(ult.receita||0)>0?(l/Number(ult.receita))*100:0;
+    const cAg = ult.leads>0?((ult.agend/ult.leads)*100).toFixed(1):0;
+    const cV = ult.agend>0?((ult.atend/ult.agend)*100).toFixed(1):0;
+    const ant = filtrados[filtrados.length-2];
+    const varRec = ant&&ant.receita>0?((Number(ult.receita)-Number(ant.receita))/Number(ant.receita)*100).toFixed(1):null;
+    let txt = `📋 ${ult.mes} — Semana ${ult.semana}: `;
+    txt += `Você gerou ${ult.leads} leads, realizou ${ult.agend} agendamentos e ${ult.atend} atendimentos. `;
+    txt += `A receita foi de ${fmtBR(ult.receita)}, com lucro líquido de ${fmtBR(l)} e margem de ${mg.toFixed(1)}%. `;
+    txt += `Conversão lead→agend: ${cAg}% e agend→venda: ${cV}%. `;
+    if(varRec!==null) txt += `${Number(varRec)>=0?`📈 Crescimento de ${varRec}%`:`📉 Queda de ${Math.abs(varRec)}%`} em relação à semana anterior. `;
+    const al = calcAlerta(ult);
+    txt += `Status do funil: ${alertIcon[al.tipo]} ${al.msg}.`;
+    return txt;
+  },[filtrados]);
+
+  const showToast = msg=>{setToast(msg);setTimeout(()=>setToast(""),2500);};
+
+  const handleSave = ()=>{
+    if(!form.mes||!form.semana||!form.ano) return;
+    const novo={...form,id:editId||Date.now(),ano:Number(form.ano),semana:Number(form.semana),
+      leads:Number(form.leads||0),agend:Number(form.agend||0),atend:Number(form.atend||0),
+      receita:Number(form.receita||0),investTrafego:Number(form.investTrafego||0),custoAtend:Number(form.custoAtend||0),
+      metas:{leads:Number(form.metas.leads||0),agend:Number(form.metas.agend||0),atend:Number(form.metas.atend||0),receita:Number(form.metas.receita||0)}};
+    setDados(editId?dados.map(d=>d.id===editId?novo:d):[...dados,novo]);
+    setEditId(null); setForm(emptyForm); setStep(0); setTab("overview");
+    showToast(editId?"✅ Atualizado!":"✅ Semana salva!");
   };
 
-  const handleEdit = d => { setForm({...d,metas:d.metas||{},equipe:d.equipe||[]}); setEditId(d.id); setStep(0); setTab("lancar"); };
+  const handleEdit = d=>{setForm({...d,metas:d.metas||{},equipe:d.equipe||[]});setEditId(d.id);setStep(0);setTab("lancar");};
+  const handleDelete = id=>{if(window.confirm("Remover esta semana?"))setDados(dados.filter(d=>d.id!==id));};
+  const addMembro = ()=>{if(!membro.nome)return;setForm({...form,equipe:[...form.equipe,{...membro,leads:Number(membro.leads||0),agend:Number(membro.agend||0),atend:Number(membro.atend||0)}]});setMembro(emptyMembro);};
 
-  const handleDelete = async id => {
-    if(!window.confirm("Remover esta semana?")) return;
-    setSyncing(true);
-    try {
-      await api('delete', {id});
-      await loadData();
-      showToast("🗑️ Removido!");
-    } catch(e) {
-      showToast('❌ Erro ao remover.');
-    }
-    setSyncing(false);
-  };
-
-  const addMembro = () => {
-    if(!membro.nome) return;
-    setForm({...form,equipe:[...form.equipe,{...membro,leads:Number(membro.leads||0),agend:Number(membro.agend||0),atend:Number(membro.atend||0)}]});
-    setMembro(emptyMembro);
-  };
-
-  const exportCSV = () => {
+  const exportCSV = ()=>{
     const h=["Ano","Mês","Semana","Leads","Agend","Atend","Receita","Inv.Tráfego","Custo Atend","Lucro","Margem%"];
     const rows=dados.map(d=>{const l=Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0);const mg=Number(d.receita||0)>0?(l/Number(d.receita))*100:0;return[d.ano,d.mes,d.semana,d.leads,d.agend,d.atend,d.receita,d.investTrafego,d.custoAtend,l,mg.toFixed(1)].join(",");});
     const csv=[h.join(","),...rows].join("\n");
@@ -334,184 +280,131 @@ function App() {
     showToast("📥 CSV exportado!");
   };
 
-  const handleConnect = url => {
-    localStorage.setItem('gs_url', url);
-    setScriptUrl(url);
-    setShowConfig(false);
-  };
-
-  const handleDisconnect = () => {
-    if(!window.confirm("Desconectar da planilha?")) return;
-    localStorage.removeItem('gs_url');
-    setScriptUrl('');
-    setDados([]);
-  };
-
-  if(!scriptUrl) return <SetupScreen onConnect={handleConnect}/>;
-
-  const tabs=[{id:"overview",label:"📊 Visão Geral"},{id:"financeiro",label:"💰 Financeiro"},{id:"metas",label:"🎯 Metas"},{id:"equipe",label:"👥 Equipe"},{id:"historico",label:"📋 Histórico"},{id:"lancar",label:"➕ Lançar"}];
+  const tabs=[{id:"overview",icon:"📊",label:"Visão Geral"},{id:"score",icon:"🏅",label:"Score"},{id:"previsao",icon:"🔮",label:"Previsão"},{id:"comparativo",icon:"📅",label:"Comparativo"},{id:"financeiro",icon:"💰",label:"Financeiro"},{id:"metas",icon:"🎯",label:"Metas"},{id:"equipe",icon:"👥",label:"Equipe"},{id:"historico",icon:"📋",label:"Histórico"},{id:"lancar",icon:"➕",label:"Lançar"}];
   const steps=["📅 Período","📈 Resultados","🎯 Metas","👥 Equipe"];
 
   return (
-    <div style={{minHeight:"100vh",background:"#f8fafc",fontFamily:"system-ui,sans-serif"}}>
-
-      {/* Toast */}
-      {toast&&<div style={{position:"fixed",top:16,right:16,zIndex:9999,background:"#1e293b",color:"#fff",padding:"10px 18px",borderRadius:14,fontSize:13,boxShadow:"0 8px 30px rgba(0,0,0,.2)"}}>{toast}</div>}
-
-      {/* Loading overlay */}
-      {loading&&<div style={{position:"fixed",inset:0,background:"rgba(248,250,252,.85)",zIndex:9998,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:12}}>
-        <div className="spinner" style={{width:36,height:36,border:"3px solid #e2e8f0",borderTop:"3px solid #2563eb",borderRadius:"50%"}}/>
-        <div style={{fontSize:13,color:"#64748b",fontWeight:600}}>Carregando dados da planilha...</div>
-      </div>}
-
-      {/* Syncing indicator */}
-      {syncing&&!loading&&<div style={{position:"fixed",bottom:20,right:20,zIndex:9998,background:"#1e293b",color:"#fff",padding:"8px 16px",borderRadius:12,fontSize:12,display:"flex",alignItems:"center",gap:8}}>
-        <div className="spinner" style={{width:14,height:14,border:"2px solid #475569",borderTop:"2px solid #60a5fa",borderRadius:"50%"}}/>
-        Salvando na planilha...
-      </div>}
+    <div className="min-h-screen bg-slate-50 font-sans">
+      {toast&&<div className="fixed top-4 right-4 z-50 bg-gray-900 text-white text-sm px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-2"><CheckCircle className="w-4 h-4 text-emerald-400"/>{toast}</div>}
 
       {/* Notificações */}
       {showNotifs&&(
-        <div style={{position:"fixed",top:0,right:0,height:"100%",width:300,background:"#fff",zIndex:999,boxShadow:"-4px 0 30px rgba(0,0,0,.1)",padding:20,overflowY:"auto"}}>
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
-            <strong>🔔 Alertas</strong>
-            <button onClick={()=>setShowNotifs(false)} style={{background:"none",border:"none",fontSize:20,cursor:"pointer",color:"#64748b"}}>×</button>
+        <div className="fixed top-0 right-0 h-full w-80 bg-white shadow-2xl z-50 p-5 overflow-y-auto">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-bold text-gray-800">🔔 Alertas</h3>
+            <button onClick={()=>setShowNotifs(false)} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">×</button>
           </div>
-          {notifs.length===0?<p style={{color:"#94a3b8",fontSize:13}}>Nenhum alerta. 🎉</p>:notifs.map((n,i)=>(
-            <div key={i} style={{marginBottom:10,padding:"10px 12px",borderRadius:10,fontSize:12,background:n.tipo==="critico"?"#fef2f2":"#fffbeb",border:n.tipo==="critico"?"1px solid #fca5a5":"1px solid #fde68a",color:n.tipo==="critico"?"#991b1b":"#92400e"}}>⚠️ {n.msg}</div>
-          ))}
-        </div>
-      )}
-
-      {/* Modal troca URL */}
-      {showConfig&&(
-        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.4)",zIndex:9997,display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
-          <div style={{background:"#fff",borderRadius:20,padding:28,width:"100%",maxWidth:480,boxShadow:"0 20px 60px rgba(0,0,0,.2)"}}>
-            <div style={{fontSize:16,fontWeight:700,marginBottom:4}}>⚙️ Configurar Planilha</div>
-            <div style={{fontSize:13,color:"#64748b",marginBottom:16}}>Cole a URL do Apps Script para trocar de planilha.</div>
-            <input
-              id="newurl"
-              defaultValue={scriptUrl}
-              placeholder="https://script.google.com/macros/s/.../exec"
-              style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"10px 14px",fontSize:13,outline:"none",boxSizing:"border-box",marginBottom:16}}
-            />
-            <div style={{display:"flex",gap:8}}>
-              <button onClick={()=>setShowConfig(false)} style={{flex:1,padding:"10px",border:"1px solid #e2e8f0",borderRadius:10,background:"#fff",fontSize:13,fontWeight:600,cursor:"pointer",color:"#64748b"}}>Cancelar</button>
-              <button onClick={()=>handleConnect(document.getElementById('newurl').value)} style={{flex:1,padding:"10px",background:"#2563eb",color:"#fff",border:"none",borderRadius:10,fontSize:13,fontWeight:700,cursor:"pointer"}}>Conectar</button>
+          {notifs.length===0?<p className="text-gray-400 text-sm text-center py-8">Nenhum alerta. 🎉</p>:notifs.map((n,i)=>(
+            <div key={i} className={`mb-3 p-3 rounded-xl text-sm flex items-start gap-2 ${n.tipo==="critico"?"bg-red-50 border border-red-200 text-red-700":"bg-amber-50 border border-amber-200 text-amber-700"}`}>
+              <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0"/><span>{n.msg}</span>
             </div>
-            <button onClick={handleDisconnect} style={{width:"100%",marginTop:8,padding:"8px",border:"none",background:"none",fontSize:12,color:"#ef4444",cursor:"pointer",fontWeight:600}}>Desconectar planilha</button>
-          </div>
+          ))}
         </div>
       )}
 
       {/* Header */}
-      <div style={{background:"#fff",borderBottom:"1px solid #e2e8f0",padding:"12px 20px 0",position:"sticky",top:0,zIndex:100,boxShadow:"0 1px 8px rgba(0,0,0,.04)"}}>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
-          <div style={{display:"flex",alignItems:"center",gap:10}}>
-            <div style={{width:36,height:36,borderRadius:10,background:"#2563eb",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontWeight:700,fontSize:13}}>PC</div>
+      <div className="bg-white border-b border-gray-200 px-4 pt-4 pb-0 sticky top-0 z-40 shadow-sm">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-sm shadow">PC</div>
             <div>
-              <div style={{fontWeight:700,color:"#0f172a",fontSize:15}}>Painel Comercial</div>
-              <div style={{fontSize:11,color:"#10b981",fontWeight:600,display:"flex",alignItems:"center",gap:4}}>
-                <div style={{width:6,height:6,borderRadius:"50%",background:"#10b981"}}/>
-                Conectado ao Google Sheets
-              </div>
+              <h1 className="text-base font-bold text-gray-900">Painel Comercial</h1>
+              <p className="text-xs text-gray-400">Salvo automaticamente</p>
             </div>
           </div>
-          <div style={{display:"flex",gap:8}}>
-            <button onClick={()=>loadData()} title="Atualizar dados" style={{padding:"6px 10px",background:"#f1f5f9",border:"none",borderRadius:10,cursor:"pointer",fontSize:14}}>🔄</button>
-            <button onClick={exportCSV} style={{display:"flex",alignItems:"center",gap:6,padding:"6px 12px",background:"#f1f5f9",border:"none",borderRadius:10,fontSize:12,fontWeight:600,cursor:"pointer",color:"#475569"}}>⬇ CSV</button>
-            <button onClick={()=>setShowNotifs(true)} style={{position:"relative",padding:"6px 10px",background:"#f1f5f9",border:"none",borderRadius:10,cursor:"pointer",fontSize:16}}>
-              🔔{notifs.length>0&&<span style={{position:"absolute",top:-4,right:-4,width:16,height:16,background:"#ef4444",color:"#fff",borderRadius:"50%",fontSize:10,display:"flex",alignItems:"center",justifyContent:"center",fontWeight:700}}>{notifs.length}</span>}
+          <div className="flex items-center gap-2">
+            <button onClick={exportCSV} className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 text-gray-600 rounded-xl text-xs font-semibold hover:bg-gray-200">
+              <Download className="w-3.5 h-3.5"/>CSV
             </button>
-            <button onClick={()=>setShowConfig(true)} style={{padding:"6px 10px",background:"#f1f5f9",border:"none",borderRadius:10,cursor:"pointer",fontSize:14}} title="Configurações">⚙️</button>
-            <button onClick={()=>{setTab("lancar");setEditId(null);setForm(emptyForm);setStep(0);}} style={{display:"flex",alignItems:"center",gap:6,padding:"6px 14px",background:"#2563eb",color:"#fff",border:"none",borderRadius:10,fontSize:12,fontWeight:700,cursor:"pointer"}}>+ Lançar</button>
+            <button onClick={()=>{setShowNotifs(true);marcarLidas();}} className="relative p-2 bg-gray-100 rounded-xl hover:bg-gray-200">
+              <Bell className="w-4 h-4 text-gray-600"/>
+              {naoLidas.length>0&&<span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-xs rounded-full flex items-center justify-center font-bold">{naoLidas.length}</span>}
+            </button>
+            <button onClick={()=>{setTab("lancar");setEditId(null);setForm(emptyForm);setStep(0);}} className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-xl text-xs font-semibold shadow hover:bg-blue-700">
+              <Plus className="w-3.5 h-3.5"/>Lançar
+            </button>
           </div>
         </div>
-        <div style={{display:"flex",gap:0,overflowX:"auto"}}>
+        <div className="flex gap-0 overflow-x-auto">
           {tabs.map(t=>(
-            <button key={t.id} onClick={()=>setTab(t.id)} style={{padding:"8px 14px",border:"none",borderBottom:tab===t.id?"2px solid #2563eb":"2px solid transparent",background:"none",fontSize:12,fontWeight:600,cursor:"pointer",color:tab===t.id?"#2563eb":"#64748b",whiteSpace:"nowrap"}}>{t.label}</button>
+            <button key={t.id} onClick={()=>setTab(t.id)} className={`flex items-center gap-1 px-3 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 transition-all ${tab===t.id?"border-blue-600 text-blue-600":"border-transparent text-gray-500 hover:text-gray-700"}`}>
+              <span>{t.icon}</span><span className="hidden sm:inline">{t.label}</span>
+            </button>
           ))}
         </div>
       </div>
 
-      <div style={{padding:16,maxWidth:1100,margin:"0 auto"}}>
+      <div className="p-4 max-w-5xl mx-auto">
         {/* Filtros */}
-        <div style={{padding:"10px 14px",marginBottom:14,display:"flex",flexWrap:"wrap",gap:8,alignItems:"center",background:"#fff",borderRadius:14,border:"1px solid #f1f5f9",boxShadow:"0 1px 4px rgba(0,0,0,.05)"}}>
-          {[["semanas","Sem."],["meses","Meses"],["anos","Anos"]].map(([v,l])=>(
-            <button key={v} onClick={()=>setView(v)} style={{padding:"4px 12px",borderRadius:20,border:"none",fontSize:11,fontWeight:700,cursor:"pointer",background:view===v?"#2563eb":"#f1f5f9",color:view===v?"#fff":"#64748b"}}>{l}</button>
-          ))}
-          <div style={{width:1,height:16,background:"#e2e8f0"}}/>
+        <div className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 mb-4 flex flex-wrap gap-2 items-center">
+          <div className="flex gap-1 bg-slate-100 rounded-xl p-1">
+            {[["meses","Por Mês"],["anos","Por Ano"]].map(([v,l])=>(
+              <button key={v} onClick={()=>setView(v)} className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${view===v?"bg-white shadow text-blue-600":"text-gray-400"}`}>{l}</button>
+            ))}
+          </div>
+          <div className="w-px h-5 bg-gray-200"/>
           {["Todos",...anos].map(a=>(
-            <button key={a} onClick={()=>{setAnoSel(String(a));setMesSel("Todos");}} style={{padding:"4px 12px",borderRadius:20,border:"none",fontSize:11,fontWeight:700,cursor:"pointer",background:String(anoSel)===String(a)?"#2563eb":"#f1f5f9",color:String(anoSel)===String(a)?"#fff":"#64748b"}}>{a}</button>
+            <button key={a} onClick={()=>{setAnoSel(String(a));setMesSel("Todos");}} className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${String(anoSel)===String(a)?"bg-blue-600 text-white":"bg-slate-100 text-gray-500 hover:bg-slate-200"}`}>{a}</button>
           ))}
-          {anoSel!=="Todos"&&<><div style={{width:1,height:16,background:"#e2e8f0"}}/>
+          {anoSel!=="Todos"&&<><div className="w-px h-5 bg-gray-200"/>
             {["Todos",...mesesDisp].map(m=>(
-              <button key={m} onClick={()=>setMesSel(m)} style={{padding:"4px 12px",borderRadius:20,border:"none",fontSize:11,fontWeight:700,cursor:"pointer",background:mesSel===m?"#f97316":"#f1f5f9",color:mesSel===m?"#fff":"#64748b"}}>{m}</button>
+              <button key={m} onClick={()=>setMesSel(m)} className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${mesSel===m?"bg-orange-500 text-white":"bg-slate-100 text-gray-500 hover:bg-slate-200"}`}>{m}</button>
             ))}
           </>}
         </div>
 
-        {dados.length===0&&!loading&&(
-          <div style={{background:"#fff",borderRadius:16,padding:"48px 20px",textAlign:"center",border:"1px solid #f1f5f9",boxShadow:"0 1px 4px rgba(0,0,0,.06)"}}>
-            <div style={{fontSize:40,marginBottom:12}}>📊</div>
-            <div style={{fontSize:15,fontWeight:700,color:"#0f172a",marginBottom:6}}>Nenhum dado ainda</div>
-            <div style={{fontSize:13,color:"#64748b",marginBottom:20}}>Clique em "+ Lançar" para registrar sua primeira semana.</div>
-            <button onClick={()=>{setTab("lancar");setEditId(null);setForm(emptyForm);setStep(0);}} style={{padding:"10px 24px",background:"#2563eb",color:"#fff",border:"none",borderRadius:12,fontSize:13,fontWeight:700,cursor:"pointer"}}>+ Lançar primeira semana</button>
-          </div>
-        )}
-
         {/* OVERVIEW */}
-        {tab==="overview"&&dados.length>0&&(
-          <div>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:12,marginBottom:14}}>
+        {tab==="overview"&&(
+          <>
+            {resumo&&(
+              <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 mb-4 text-sm text-blue-800 leading-relaxed">
+                <p className="font-semibold text-blue-900 mb-1 text-xs uppercase tracking-wide">📝 Resumo Automático</p>
+                {resumo}
+              </div>
+            )}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
               {[
-                {l:"Receita Total",v:fmtBR(T.receita),s:`ROAS ${roas.toFixed(1)}x`,c:"#2563eb"},
-                {l:"Lucro Líquido",v:fmtBR(lucro),s:`Margem ${margem.toFixed(1)}%`,c:lucro>=0?"#10b981":"#ef4444"},
-                {l:"Total Leads",v:T.leads,s:`CPL ${fmtBR(cpl)}`,c:"#8b5cf6"},
-                {l:"Ticket Médio",v:fmtBR(ticket),s:`${T.atend} atend.`,c:"#f97316"},
-              ].map(({l,v,s,c})=>(
-                <div key={l} style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
-                  <div style={{fontSize:11,color:"#94a3b8",marginBottom:6,fontWeight:500}}>{l}</div>
-                  <div style={{fontSize:20,fontWeight:800,color:"#0f172a",marginBottom:4}}>{v}</div>
-                  <div style={{fontSize:11,color:c,fontWeight:600}}>{s}</div>
+                {l:"Receita Total",v:fmtBR(T.receita),s:`ROAS ${roas.toFixed(1)}x`,c:"bg-blue-500",icon:DollarSign,trend:"up",tv:`ROI ${roi.toFixed(0)}%`},
+                {l:"Lucro Líquido",v:fmtBR(lucro),s:`Margem ${margem.toFixed(1)}%`,c:lucro>=0?"bg-emerald-500":"bg-red-500",icon:TrendingUp,trend:lucro>=0?"up":"down",tv:fmtBR(custoTotal)+" custos"},
+                {l:"Total Leads",v:T.leads,s:`CPL ${fmtBR(cpl)}`,c:"bg-violet-500",icon:Users,trend:"up",tv:`Conv. ${taxaAg.toFixed(1)}%`},
+                {l:"Ticket Médio",v:fmtBR(ticket),s:`${T.atend} atend.`,c:"bg-orange-500",icon:Target,trend:"up",tv:`Conv. venda ${taxaV.toFixed(1)}%`},
+              ].map(({l,v,s,c,icon:Icon,trend,tv})=>(
+                <div key={l} className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 hover:shadow-md transition-all">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs text-gray-500 font-medium">{l}</span>
+                    <div className={`p-1.5 rounded-xl ${c}`}><Icon className="w-3.5 h-3.5 text-white"/></div>
+                  </div>
+                  <div className="text-xl font-bold text-gray-800 mb-1">{v}</div>
+                  <div className="flex items-center gap-1 text-xs">
+                    {trend==="up"?<ArrowUpRight className="w-3 h-3 text-emerald-500"/>:<ArrowDownRight className="w-3 h-3 text-red-400"/>}
+                    <span className="text-gray-400">{tv}</span>
+                  </div>
                 </div>
               ))}
             </div>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:12,marginBottom:14}}>
-              {[
-                {l:"Conv. Lead→Agend.",v:`${taxaAg.toFixed(1)}%`,c:taxaAg>=15?"#10b981":taxaAg>=8?"#f59e0b":"#ef4444"},
-                {l:"Conv. Agend.→Venda",v:`${taxaV.toFixed(1)}%`,c:taxaV>=40?"#10b981":taxaV>=20?"#f59e0b":"#ef4444"},
-                {l:"ROI Total",v:`${roi.toFixed(0)}%`,c:roi>=100?"#10b981":roi>=0?"#f59e0b":"#ef4444"},
-              ].map(({l,v,c})=>(
-                <div key={l} style={{background:"#fff",borderRadius:14,padding:14,textAlign:"center",boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
-                  <div style={{fontSize:11,color:"#94a3b8",marginBottom:4}}>{l}</div>
-                  <div style={{fontSize:24,fontWeight:800,color:c}}>{v}</div>
-                </div>
-              ))}
-            </div>
-            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
-              <div style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
-                <div style={{fontSize:12,fontWeight:700,color:"#475569",marginBottom:12}}>💵 Receita · Lucro · Tendência</div>
-                <ResponsiveContainer width="100%" height={180}>
-                  <ComposedChart data={tendencia||grafDados}>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+              <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+                <p className="text-xs font-semibold text-gray-600 mb-3">💵 Receita & Lucro — {view==="anos"?"por Ano":"por Mês"}</p>
+                <ResponsiveContainer width="100%" height={190}>
+                  <ComposedChart data={grafDados}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9"/>
                     <XAxis dataKey="label" tick={{fontSize:9}} axisLine={false} tickLine={false}/>
                     <YAxis tickFormatter={v=>fmtK(v)} tick={{fontSize:9}} axisLine={false} tickLine={false}/>
                     <Tooltip content={<CustomTip/>}/>
                     <Legend wrapperStyle={{fontSize:10}}/>
-                    <Bar dataKey="receita" name="Receita" fill="#3b82f6" radius={[4,4,0,0]}/>
-                    <Bar dataKey="lucro" name="Lucro" fill="#10b981" radius={[4,4,0,0]}/>
-                    {tendencia&&<Line type="monotone" dataKey="tendencia" name="Tendência" stroke="#f59e0b" strokeWidth={2} strokeDasharray="5 3" dot={false}/>}
+                    <Bar dataKey="receita" name="Receita" fill="#3b82f6" radius={[4,4,0,0]} opacity={0.9}/>
+                    <Bar dataKey="lucro" name="Lucro" fill="#10b981" radius={[4,4,0,0]} opacity={0.9}/>
+                    {view==="meses"&&<Line type="monotone" dataKey="meta" name="Meta" stroke="#f59e0b" strokeWidth={2} strokeDasharray="5 3" dot={false}/>}
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
-              <div style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
-                <div style={{fontSize:12,fontWeight:700,color:"#475569",marginBottom:12}}>👥 Leads & Atendimentos</div>
-                <ResponsiveContainer width="100%" height={180}>
+              <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+                <p className="text-xs font-semibold text-gray-600 mb-3">👥 Leads & Atendimentos — {view==="anos"?"por Ano":"por Mês"}</p>
+                <ResponsiveContainer width="100%" height={190}>
                   <AreaChart data={grafDados}>
                     <defs>
-                      <linearGradient id="gL" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.2}/><stop offset="95%" stopColor="#8b5cf6" stopOpacity={0}/></linearGradient>
-                      <linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#10b981" stopOpacity={0.2}/><stop offset="95%" stopColor="#10b981" stopOpacity={0}/></linearGradient>
+                      <linearGradient id="gL" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.25}/><stop offset="95%" stopColor="#8b5cf6" stopOpacity={0}/></linearGradient>
+                      <linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#10b981" stopOpacity={0.25}/><stop offset="95%" stopColor="#10b981" stopOpacity={0}/></linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9"/>
                     <XAxis dataKey="label" tick={{fontSize:9}} axisLine={false} tickLine={false}/>
@@ -524,36 +417,198 @@ function App() {
                 </ResponsiveContainer>
               </div>
             </div>
+            {/* Funil */}
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+              <p className="text-xs font-semibold text-gray-600 mb-3">🎯 Funil de Conversão</p>
+              <div className="grid grid-cols-3 gap-3 text-center">
+                {[
+                  {l:"Leads",v:T.leads,c:"bg-violet-50 text-violet-700",p:null},
+                  {l:"Agendamentos",v:T.agend,c:"bg-blue-50 text-blue-700",p:T.leads>0?((T.agend/T.leads)*100).toFixed(1)+"%":"—"},
+                  {l:"Atendimentos",v:T.atend,c:"bg-emerald-50 text-emerald-700",p:T.agend>0?((T.atend/T.agend)*100).toFixed(1)+"%":"—"},
+                ].map(({l,v,c,p})=>(
+                  <div key={l} className={`rounded-2xl p-3 ${c}`}>
+                    <div className="text-2xl font-bold">{v}</div>
+                    <div className="text-xs font-medium mt-1">{l}</div>
+                    {p&&<div className="text-xs opacity-70 mt-0.5">conv. {p}</div>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* SCORE */}
+        {tab==="score"&&(
+          <div className="space-y-4">
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 text-center">
+              <p className="text-sm font-semibold text-gray-500 mb-3">🏅 Score de Saúde do Funil</p>
+              <div className="relative inline-flex items-center justify-center mb-4">
+                <svg width="160" height="160" viewBox="0 0 160 160">
+                  <circle cx="80" cy="80" r="70" fill="none" stroke="#f1f5f9" strokeWidth="14"/>
+                  <circle cx="80" cy="80" r="70" fill="none" stroke={scoreCor(score)} strokeWidth="14"
+                    strokeDasharray={`${(score/100)*440} 440`} strokeLinecap="round"
+                    transform="rotate(-90 80 80)" style={{transition:"stroke-dasharray .8s"}}/>
+                </svg>
+                <div className="absolute flex flex-col items-center">
+                  <span className="text-5xl font-black" style={{color:scoreCor(score)}}>{score}</span>
+                  <span className="text-xs text-gray-400 font-medium">/100</span>
+                </div>
+              </div>
+              <p className="text-xl font-bold" style={{color:scoreCor(score)}}>{scoreLabel(score)}</p>
+              <p className="text-xs text-gray-400 mt-1">Baseado em: conv. agendamento, conv. venda, margem e % da meta</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {[
+                {l:"Conv. Lead→Agend.",v:`${taxaAg.toFixed(1)}%`,meta:"≥ 15%",ok:taxaAg>=15},
+                {l:"Conv. Agend.→Venda",v:`${taxaV.toFixed(1)}%`,meta:"≥ 40%",ok:taxaV>=40},
+                {l:"Margem de Lucro",v:`${margem.toFixed(1)}%`,meta:"≥ 30%",ok:margem>=30},
+                {l:"% da Meta de Receita",v:`${pctMeta.toFixed(1)}%`,meta:"≥ 100%",ok:pctMeta>=100},
+              ].map(({l,v,meta,ok})=>(
+                <div key={l} className={`bg-white rounded-2xl p-4 shadow-sm border ${ok?"border-emerald-200":"border-red-100"}`}>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs text-gray-500">{l}</span>
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${ok?"bg-emerald-100 text-emerald-700":"bg-red-100 text-red-600"}`}>{ok?"✅":"🔴"}</span>
+                  </div>
+                  <div className="text-2xl font-bold text-gray-800">{v}</div>
+                  <div className="text-xs text-gray-400 mt-0.5">Meta: {meta}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* PREVISÃO */}
+        {tab==="previsao"&&(
+          <div className="space-y-4">
+            {!previsao?(
+              <div className="bg-white rounded-2xl p-8 text-center text-gray-400 text-sm shadow-sm border border-gray-100">Lance pelo menos 2 meses de dados para ver a previsão.</div>
+            ):(
+              <>
+                <div className="bg-gradient-to-br from-blue-600 to-violet-600 rounded-2xl p-5 text-white shadow-lg">
+                  <p className="text-xs font-semibold opacity-70 uppercase tracking-wide mb-1">🔮 Previsão para</p>
+                  <p className="text-2xl font-black mb-4">{previsao.mes}</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    {[
+                      {l:"Receita Estimada",v:fmtBR(previsao.receita)},
+                      {l:"Lucro Estimado",v:fmtBR(previsao.lucro)},
+                      {l:"Leads Estimados",v:previsao.leads},
+                      {l:"Atendimentos Est.",v:previsao.atend},
+                    ].map(({l,v})=>(
+                      <div key={l} className="bg-white bg-opacity-20 rounded-xl p-3">
+                        <div className="text-xs opacity-70 mb-1">{l}</div>
+                        <div className="text-xl font-bold">{v}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-xs opacity-60 mt-3">* Baseado na tendência dos meses anteriores. Use como referência.</p>
+                </div>
+                <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+                  <p className="text-xs font-semibold text-gray-600 mb-3">📈 Tendência de Receita</p>
+                  <ResponsiveContainer width="100%" height={200}>
+                    <ComposedChart data={[...grafMeses,{label:previsao.mes.slice(0,3),receita:null,lucro:null,previsao:previsao.receita}]}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9"/>
+                      <XAxis dataKey="label" tick={{fontSize:10}} axisLine={false} tickLine={false}/>
+                      <YAxis tickFormatter={v=>fmtK(v)} tick={{fontSize:9}} axisLine={false} tickLine={false}/>
+                      <Tooltip content={<CustomTip/>}/>
+                      <Legend wrapperStyle={{fontSize:10}}/>
+                      <Bar dataKey="receita" name="Receita" fill="#3b82f6" radius={[4,4,0,0]}/>
+                      <Line type="monotone" dataKey="previsao" name="Previsão" stroke="#8b5cf6" strokeWidth={2.5} strokeDasharray="6 3" dot={{r:5,fill:"#8b5cf6"}}/>
+                    </ComposedChart>
+                  </ResponsiveContainer>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* COMPARATIVO */}
+        {tab==="comparativo"&&(
+          <div className="space-y-4">
+            {comparativo.length===0?(
+              <div className="bg-white rounded-2xl p-8 text-center text-gray-400 text-sm shadow-sm border border-gray-100">Lance pelo menos 2 meses para ver o comparativo.</div>
+            ):(
+              <>
+                <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+                  <p className="text-xs font-semibold text-gray-600 mb-3">📅 Variação de Receita Mês a Mês</p>
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={comparativo}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9"/>
+                      <XAxis dataKey="label" tick={{fontSize:10}} axisLine={false} tickLine={false}/>
+                      <YAxis tickFormatter={v=>`${v}%`} tick={{fontSize:9}} axisLine={false} tickLine={false}/>
+                      <Tooltip formatter={v=>`${v}%`}/>
+                      <ReferenceLine y={0} stroke="#e2e8f0"/>
+                      <Bar dataKey="varReceita" name="Var. Receita %" radius={[4,4,0,0]}
+                        fill="#3b82f6"
+                        label={{position:"top",fontSize:9,formatter:v=>v?`${v}%`:""}}/>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100">
+                  <div className="p-4 border-b border-gray-100">
+                    <p className="text-xs font-semibold text-gray-700">📊 Tabela Comparativa</p>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs min-w-max">
+                      <thead><tr className="bg-slate-50 text-gray-400">
+                        {["Mês","Receita","Var. Receita","Leads","Var. Leads","Lucro"].map(h=>(
+                          <th key={h} className="px-4 py-3 text-left font-semibold whitespace-nowrap">{h}</th>
+                        ))}
+                      </tr></thead>
+                      <tbody>
+                        {comparativo.map((m,i)=>(
+                          <tr key={i} className="border-t border-slate-50 hover:bg-slate-50">
+                            <td className="px-4 py-3 font-bold text-gray-700">{m.label}</td>
+                            <td className="px-4 py-3 font-semibold text-blue-600">{fmtBR(m.receita)}</td>
+                            <td className="px-4 py-3">
+                              <span className={`px-2 py-0.5 rounded-full font-bold ${Number(m.varReceita)>=0?"bg-emerald-100 text-emerald-700":"bg-red-100 text-red-600"}`}>
+                                {Number(m.varReceita)>=0?"↑":"↓"} {Math.abs(m.varReceita)}%
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-violet-600 font-semibold">{m.leads}</td>
+                            <td className="px-4 py-3">
+                              <span className={`px-2 py-0.5 rounded-full font-bold ${Number(m.varLeads)>=0?"bg-emerald-100 text-emerald-700":"bg-red-100 text-red-600"}`}>
+                                {Number(m.varLeads)>=0?"↑":"↓"} {Math.abs(m.varLeads)}%
+                              </span>
+                            </td>
+                            <td className={`px-4 py-3 font-bold ${m.lucro>=0?"text-emerald-600":"text-red-500"}`}>{fmtBR(m.lucro)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         )}
 
         {/* FINANCEIRO */}
-        {tab==="financeiro"&&dados.length>0&&(
-          <div>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,marginBottom:14}}>
+        {tab==="financeiro"&&(
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-4">
               {[
-                {l:"💰 Receita Bruta",v:fmtBR(T.receita),c:"#2563eb"},
-                {l:"📢 Invest. Tráfego",v:fmtBR(T.investTrafego),c:"#f97316"},
-                {l:"🧾 Custo Atend.",v:fmtBR(T.custoAtend),c:"#ef4444"},
-                {l:"💸 Custo Total",v:fmtBR(custoTotal),c:"#dc2626"},
-                {l:"✅ Lucro Líquido",v:fmtBR(lucro),c:lucro>=0?"#10b981":"#ef4444"},
-                {l:"📉 Margem",v:`${margem.toFixed(2)}%`,c:margem>30?"#10b981":margem>10?"#f59e0b":"#ef4444"},
-                {l:"🎯 CPL",v:fmtBR(cpl),c:"#8b5cf6"},
-                {l:"📈 ROAS",v:`${roas.toFixed(2)}x`,c:roas>3?"#10b981":roas>1?"#f59e0b":"#ef4444"},
-                {l:"💹 ROI",v:`${roi.toFixed(1)}%`,c:roi>100?"#10b981":roi>0?"#f59e0b":"#ef4444"},
+                {l:"💰 Receita Bruta",v:fmtBR(T.receita),c:"text-blue-600"},
+                {l:"📢 Invest. Tráfego",v:fmtBR(T.investTrafego),c:"text-orange-500"},
+                {l:"🧾 Custo Atend.",v:fmtBR(T.custoAtend),c:"text-red-500"},
+                {l:"💸 Custo Total",v:fmtBR(custoTotal),c:"text-red-600"},
+                {l:"✅ Lucro Líquido",v:fmtBR(lucro),c:lucro>=0?"text-emerald-600":"text-red-600"},
+                {l:"📉 Margem",v:`${margem.toFixed(2)}%`,c:margem>30?"text-emerald-600":margem>10?"text-amber-600":"text-red-500"},
+                {l:"🎯 CPL",v:fmtBR(cpl),c:"text-violet-600"},
+                {l:"📈 ROAS",v:`${roas.toFixed(2)}x`,c:roas>3?"text-emerald-600":roas>1?"text-amber-600":"text-red-500"},
+                {l:"💹 ROI",v:`${roi.toFixed(1)}%`,c:roi>100?"text-emerald-600":roi>0?"text-amber-600":"text-red-500"},
               ].map(({l,v,c})=>(
-                <div key={l} style={{background:"#fff",borderRadius:14,padding:14,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
-                  <div style={{fontSize:11,color:"#94a3b8",marginBottom:4}}>{l}</div>
-                  <div style={{fontSize:18,fontWeight:800,color:c}}>{v}</div>
+                <div key={l} className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+                  <div className="text-xs text-gray-400 mb-1">{l}</div>
+                  <div className={`text-xl font-bold ${c}`}>{v}</div>
                 </div>
               ))}
             </div>
-            <div style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9",marginBottom:14}}>
-              <div style={{fontSize:12,fontWeight:700,color:"#475569",marginBottom:12}}>📊 Receita vs Custos vs Lucro</div>
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-4">
+              <p className="text-xs font-semibold text-gray-600 mb-3">📊 Receita vs Custos vs Lucro — {view==="anos"?"por Ano":"por Mês"}</p>
               <ResponsiveContainer width="100%" height={200}>
                 <BarChart data={grafDados}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9"/>
-                  <XAxis dataKey="label" tick={{fontSize:9}} axisLine={false} tickLine={false}/>
+                  <XAxis dataKey="label" tick={{fontSize:10}} axisLine={false} tickLine={false}/>
                   <YAxis tickFormatter={v=>fmtK(v)} tick={{fontSize:9}} axisLine={false} tickLine={false}/>
                   <Tooltip content={<CustomTip/>}/>
                   <Legend wrapperStyle={{fontSize:10}}/>
@@ -563,29 +618,15 @@ function App() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            <div style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
-              <div style={{fontSize:12,fontWeight:700,color:"#475569",marginBottom:12}}>📈 Evolução da Margem (meta: 30%)</div>
-              <ResponsiveContainer width="100%" height={150}>
-                <AreaChart data={filtrados.map(d=>{const l=Number(d.receita||0)-Number(d.investTrafego||0)-Number(d.custoAtend||0);return{label:`${d.mes.slice(0,3)} S${d.semana}`,margem:Number(d.receita||0)>0?(l/Number(d.receita))*100:0};})}>
-                  <defs><linearGradient id="gM" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/><stop offset="95%" stopColor="#10b981" stopOpacity={0}/></linearGradient></defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9"/>
-                  <XAxis dataKey="label" tick={{fontSize:9}} axisLine={false} tickLine={false}/>
-                  <YAxis tickFormatter={v=>`${v.toFixed(0)}%`} tick={{fontSize:9}} axisLine={false} tickLine={false}/>
-                  <Tooltip formatter={v=>`${Number(v).toFixed(1)}%`}/>
-                  <ReferenceLine y={30} stroke="#10b981" strokeDasharray="4 2" label={{value:"30%",fontSize:9,fill:"#10b981"}}/>
-                  <Area type="monotone" dataKey="margem" name="Margem%" stroke="#10b981" fill="url(#gM)" strokeWidth={2}/>
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+          </>
         )}
 
         {/* METAS */}
         {tab==="metas"&&(
-          <div style={{background:"#fff",borderRadius:16,padding:20,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
-            <div style={{fontWeight:700,fontSize:15,marginBottom:4}}>🎯 Progresso de Metas</div>
-            <div style={{fontSize:12,color:"#94a3b8",marginBottom:20}}>Mínima = 80% · Ideal = 100% · Super = 120% da meta lançada</div>
-            {metasTotais.receita===0?<p style={{color:"#94a3b8",textAlign:"center",padding:"32px 0"}}>Nenhuma meta lançada. Lance semanas com metas para ver o progresso.</p>:<>
+          <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+            <h2 className="font-bold text-gray-800 mb-1">🎯 Progresso de Metas</h2>
+            <p className="text-xs text-gray-400 mb-5">Mínima = 80% · Ideal = 100% · Super = 120%</p>
+            {metasTotais.receita===0?<p className="text-gray-400 text-sm text-center py-8">Nenhuma meta lançada ainda.</p>:<>
               <ProgressBar label="Leads" valor={T.leads} min={Math.round(metasTotais.leads*.8)} ideal={metasTotais.leads} sup={Math.round(metasTotais.leads*1.2)}/>
               <ProgressBar label="Agendamentos" valor={T.agend} min={Math.round(metasTotais.agend*.8)} ideal={metasTotais.agend} sup={Math.round(metasTotais.agend*1.2)}/>
               <ProgressBar label="Atendimentos / Vendas" valor={T.atend} min={Math.round(metasTotais.atend*.8)} ideal={metasTotais.atend} sup={Math.round(metasTotais.atend*1.2)}/>
@@ -596,37 +637,34 @@ function App() {
 
         {/* EQUIPE */}
         {tab==="equipe"&&(
-          <div>
-            {equipe.length===0?<div style={{background:"#fff",borderRadius:16,padding:40,textAlign:"center",color:"#94a3b8",fontSize:13}}>Nenhum dado de equipe. Adicione membros ao lançar semanas.</div>:(
+          <>
+            {equipe.length===0?<div className="bg-white rounded-2xl p-8 text-center text-gray-400 text-sm shadow-sm border border-gray-100">Nenhum dado de equipe. Adicione membros ao lançar semanas.</div>:(
               <>
-                <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(240px,1fr))",gap:14,marginBottom:14}}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                   {equipe.map((m,i)=>{
-                    const cores=["#2563eb","#10b981","#f59e0b","#8b5cf6","#ef4444","#ec4899"];
+                    const cores=["#2563eb","#10b981","#f59e0b","#8b5cf6","#ef4444"];
                     const c=cores[i%cores.length];
                     return (
-                      <div key={m.nome} style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
-                        <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12}}>
-                          <div style={{width:38,height:38,borderRadius:12,background:c,display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontWeight:800,fontSize:14}}>{m.nome[0]}</div>
-                          <div><div style={{fontWeight:700,color:"#0f172a"}}>{m.nome}</div><div style={{fontSize:11,color:"#94a3b8"}}>Período selecionado</div></div>
+                      <div key={m.nome} className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+                        <div className="flex items-center gap-3 mb-3">
+                          <div className="w-10 h-10 rounded-2xl flex items-center justify-center text-white font-bold text-sm shadow" style={{background:c}}>{m.nome[0]}</div>
+                          <div><p className="font-bold text-gray-800">{m.nome}</p><p className="text-xs text-gray-400">Período selecionado</p></div>
                         </div>
-                        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:10}}>
-                          {[{l:"Leads",v:m.leads,bg:"#f5f3ff",c:"#7c3aed"},{l:"Agend.",v:m.agend,bg:"#eff6ff",c:"#1d4ed8"},{l:"Atend.",v:m.atend,bg:"#ecfdf5",c:"#065f46"}].map(({l,v,bg,c})=>(
-                            <div key={l} style={{background:bg,borderRadius:10,padding:"8px 4px",textAlign:"center"}}>
-                              <div style={{fontWeight:800,fontSize:18,color:c}}>{v}</div>
-                              <div style={{fontSize:10,color:c,opacity:.8}}>{l}</div>
-                            </div>
+                        <div className="grid grid-cols-3 gap-2 text-center mb-3">
+                          {[{l:"Leads",v:m.leads,c:"bg-violet-50 text-violet-700"},{l:"Agend.",v:m.agend,c:"bg-blue-50 text-blue-700"},{l:"Atend.",v:m.atend,c:"bg-emerald-50 text-emerald-700"}].map(({l,v,c})=>(
+                            <div key={l} className={`rounded-xl p-2 ${c}`}><div className="text-xl font-bold">{v}</div><div className="text-xs">{l}</div></div>
                           ))}
                         </div>
-                        <div style={{display:"flex",justifyContent:"space-between",fontSize:11,borderTop:"1px solid #f1f5f9",paddingTop:8}}>
-                          <span style={{color:"#64748b"}}>Conv. Ag.: <strong style={{color:"#2563eb"}}>{m.convAg}%</strong></span>
-                          <span style={{color:"#64748b"}}>Conv. Venda: <strong style={{color:"#10b981"}}>{m.convV}%</strong></span>
+                        <div className="flex justify-between text-xs border-t pt-2">
+                          <span className="text-gray-500">Conv. Ag.: <strong className="text-blue-600">{m.convAg}%</strong></span>
+                          <span className="text-gray-500">Conv. Venda: <strong className="text-emerald-600">{m.convV}%</strong></span>
                         </div>
                       </div>
                     );
                   })}
                 </div>
-                <div style={{background:"#fff",borderRadius:16,padding:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
-                  <div style={{fontSize:12,fontWeight:700,color:"#475569",marginBottom:12}}>📊 Comparativo</div>
+                <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+                  <p className="text-xs font-semibold text-gray-600 mb-3">📊 Comparativo</p>
                   <ResponsiveContainer width="100%" height={200}>
                     <BarChart data={equipe} barSize={18}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9"/>
@@ -641,21 +679,23 @@ function App() {
                 </div>
               </>
             )}
-          </div>
+          </>
         )}
 
         {/* HISTÓRICO */}
         {tab==="historico"&&(
-          <div style={{background:"#fff",borderRadius:16,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9",overflow:"hidden"}}>
-            <div style={{padding:"14px 16px",borderBottom:"1px solid #f1f5f9",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-              <strong style={{fontSize:14}}>📋 Histórico Completo</strong>
-              <button onClick={exportCSV} style={{padding:"6px 14px",background:"#ecfdf5",color:"#065f46",border:"1px solid #a7f3d0",borderRadius:10,fontSize:12,fontWeight:600,cursor:"pointer"}}>⬇ Exportar CSV</button>
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <div className="p-4 border-b border-gray-100 flex items-center justify-between">
+              <h2 className="font-bold text-gray-800">📋 Histórico</h2>
+              <button onClick={exportCSV} className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold hover:bg-emerald-100">
+                <Download className="w-3.5 h-3.5"/>Exportar CSV
+              </button>
             </div>
-            <div style={{overflowX:"auto"}}>
-              <table style={{width:"100%",fontSize:12,borderCollapse:"collapse",minWidth:900}}>
-                <thead><tr style={{background:"#f8fafc",color:"#64748b"}}>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs min-w-max">
+                <thead><tr className="bg-slate-50 text-gray-400">
                   {["Ano","Semana","Leads","Agend.","Atend.","Receita","Tráfego","Custo Atend.","Lucro","Margem","Status","Ações"].map(h=>(
-                    <th key={h} style={{padding:"10px 12px",textAlign:"left",fontWeight:600,whiteSpace:"nowrap",borderBottom:"1px solid #f1f5f9"}}>{h}</th>
+                    <th key={h} className="px-3 py-3 text-left font-semibold whitespace-nowrap">{h}</th>
                   ))}
                 </tr></thead>
                 <tbody>
@@ -664,22 +704,22 @@ function App() {
                     const mg=Number(d.receita||0)>0?(l/Number(d.receita))*100:0;
                     const al=calcAlerta(d);
                     return (
-                      <tr key={d.id} style={{borderBottom:"1px solid #f8fafc"}}>
-                        <td style={{padding:"10px 12px",color:"#94a3b8",fontWeight:500}}>{d.ano}</td>
-                        <td style={{padding:"10px 12px",fontWeight:700,color:"#1e293b"}}>{d.mes} S{d.semana}</td>
-                        <td style={{padding:"10px 12px",color:"#7c3aed",fontWeight:600}}>{d.leads}</td>
-                        <td style={{padding:"10px 12px",color:"#1d4ed8",fontWeight:600}}>{d.agend}</td>
-                        <td style={{padding:"10px 12px",color:"#065f46",fontWeight:600}}>{d.atend}</td>
-                        <td style={{padding:"10px 12px",fontWeight:600,whiteSpace:"nowrap"}}>{fmtBR(d.receita)}</td>
-                        <td style={{padding:"10px 12px",color:"#ea580c",whiteSpace:"nowrap"}}>{fmtBR(d.investTrafego)}</td>
-                        <td style={{padding:"10px 12px",color:"#dc2626",whiteSpace:"nowrap"}}>{fmtBR(d.custoAtend)}</td>
-                        <td style={{padding:"10px 12px",fontWeight:700,color:l>=0?"#10b981":"#ef4444",whiteSpace:"nowrap"}}>{fmtBR(l)}</td>
-                        <td style={{padding:"10px 12px",fontWeight:700,color:mg>30?"#10b981":mg>10?"#f59e0b":"#ef4444"}}>{mg.toFixed(1)}%</td>
-                        <td style={{padding:"10px 12px"}}><span style={{padding:"2px 8px",borderRadius:99,fontSize:11,fontWeight:600,...Object.fromEntries(alertStyle[al.tipo].split(";").filter(Boolean).map(s=>s.split(":").map(x=>x.trim())))}}>{alertIcon[al.tipo]} {al.msg}</span></td>
-                        <td style={{padding:"10px 12px"}}>
-                          <div style={{display:"flex",gap:6}}>
-                            <button onClick={()=>handleEdit(d)} style={{padding:"4px 8px",background:"#eff6ff",border:"none",borderRadius:8,cursor:"pointer",fontSize:13}}>✏️</button>
-                            <button onClick={()=>handleDelete(d.id)} style={{padding:"4px 8px",background:"#fef2f2",border:"none",borderRadius:8,cursor:"pointer",fontSize:13}}>🗑️</button>
+                      <tr key={d.id} className="border-t border-slate-50 hover:bg-slate-50">
+                        <td className="px-3 py-2.5 text-gray-400">{d.ano}</td>
+                        <td className="px-3 py-2.5 font-bold text-gray-700">{d.mes} S{d.semana}</td>
+                        <td className="px-3 py-2.5 text-violet-600 font-semibold">{d.leads}</td>
+                        <td className="px-3 py-2.5 text-blue-600 font-semibold">{d.agend}</td>
+                        <td className="px-3 py-2.5 text-emerald-600 font-semibold">{d.atend}</td>
+                        <td className="px-3 py-2.5 font-semibold whitespace-nowrap">{fmtBR(d.receita)}</td>
+                        <td className="px-3 py-2.5 text-orange-500 whitespace-nowrap">{fmtBR(d.investTrafego)}</td>
+                        <td className="px-3 py-2.5 text-red-400 whitespace-nowrap">{fmtBR(d.custoAtend)}</td>
+                        <td className={`px-3 py-2.5 font-bold whitespace-nowrap ${l>=0?"text-emerald-600":"text-red-500"}`}>{fmtBR(l)}</td>
+                        <td className={`px-3 py-2.5 font-bold ${mg>30?"text-emerald-600":mg>10?"text-amber-500":"text-red-500"}`}>{mg.toFixed(1)}%</td>
+                        <td className="px-3 py-2.5"><span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${alertCls[al.tipo]}`}>{alertIcon[al.tipo]} {al.msg}</span></td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex gap-1.5">
+                            <button onClick={()=>handleEdit(d)} className="p-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100">✏️</button>
+                            <button onClick={()=>handleDelete(d.id)} className="p-1.5 bg-red-50 text-red-500 rounded-lg hover:bg-red-100"><Trash2 className="w-3.5 h-3.5"/></button>
                           </div>
                         </td>
                       </tr>
@@ -693,91 +733,87 @@ function App() {
 
         {/* LANÇAR */}
         {tab==="lancar"&&(
-          <div style={{maxWidth:600,margin:"0 auto"}}>
-            <div style={{display:"flex",alignItems:"center",marginBottom:24}}>
+          <div className="max-w-xl mx-auto">
+            <div className="flex items-center mb-5">
               {steps.map((s,i)=>(
-                <div key={i} style={{display:"flex",alignItems:"center",flex:i<steps.length-1?1:"none"}}>
-                  <div style={{display:"flex",flexDirection:"column",alignItems:"center"}}>
-                    <button onClick={()=>setStep(i)} style={{width:32,height:32,borderRadius:"50%",border:"none",fontWeight:700,fontSize:12,cursor:"pointer",background:step===i?"#2563eb":step>i?"#10b981":"#e2e8f0",color:step>=i?"#fff":"#94a3b8"}}>{step>i?"✓":i+1}</button>
-                    <span style={{fontSize:10,marginTop:4,fontWeight:600,color:step===i?"#2563eb":"#94a3b8",whiteSpace:"nowrap"}}>{s}</span>
+                <div key={i} className="flex items-center flex-1 last:flex-none">
+                  <div className="flex flex-col items-center">
+                    <button onClick={()=>setStep(i)} className={`w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center transition-all ${step===i?"bg-blue-600 text-white shadow-lg scale-110":step>i?"bg-emerald-500 text-white":"bg-gray-200 text-gray-400"}`}>{step>i?"✓":i+1}</button>
+                    <span className={`text-xs mt-1 font-medium whitespace-nowrap ${step===i?"text-blue-600":"text-gray-400"}`}>{s}</span>
                   </div>
-                  {i<steps.length-1&&<div style={{flex:1,height:2,margin:"0 8px",marginBottom:14,background:step>i?"#10b981":"#e2e8f0"}}/>}
+                  {i<steps.length-1&&<div className={`flex-1 h-0.5 mx-2 mb-4 transition-all ${step>i?"bg-emerald-400":"bg-gray-200"}`}/>}
                 </div>
               ))}
             </div>
-
-            <div style={{background:"#fff",borderRadius:16,padding:20,boxShadow:"0 1px 4px rgba(0,0,0,.06)",border:"1px solid #f1f5f9"}}>
+            <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
               {step===0&&(
                 <div>
-                  <div style={{fontWeight:700,fontSize:14,marginBottom:14}}>📅 Período</div>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12}}>
-                    <div><label style={{fontSize:11,color:"#94a3b8",display:"block",marginBottom:4,fontWeight:500}}>Ano</label><input type="number" value={form.ano} onChange={e=>setForm({...form,ano:e.target.value})} style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"8px 12px",fontSize:13,outline:"none",boxSizing:"border-box"}}/></div>
-                    <div><label style={{fontSize:11,color:"#94a3b8",display:"block",marginBottom:4,fontWeight:500}}>Mês</label><select value={form.mes} onChange={e=>setForm({...form,mes:e.target.value})} style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"8px 12px",fontSize:13,outline:"none",boxSizing:"border-box"}}>{mesesOrdem.map(m=><option key={m}>{m}</option>)}</select></div>
-                    <div><label style={{fontSize:11,color:"#94a3b8",display:"block",marginBottom:4,fontWeight:500}}>Semana</label><select value={form.semana} onChange={e=>setForm({...form,semana:e.target.value})} style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"8px 12px",fontSize:13,outline:"none",boxSizing:"border-box"}}>{[1,2,3,4,5].map(s=><option key={s}>{s}</option>)}</select></div>
+                  <p className="font-bold text-gray-800 mb-4">📅 Período</p>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div><label className="text-xs text-gray-400 mb-1 block font-medium">Ano</label><input type="number" value={form.ano} onChange={e=>setForm({...form,ano:e.target.value})} className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"/></div>
+                    <div><label className="text-xs text-gray-400 mb-1 block font-medium">Mês</label><select value={form.mes} onChange={e=>setForm({...form,mes:e.target.value})} className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200">{mesesOrdem.map(m=><option key={m}>{m}</option>)}</select></div>
+                    <div><label className="text-xs text-gray-400 mb-1 block font-medium">Semana</label><select value={form.semana} onChange={e=>setForm({...form,semana:e.target.value})} className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200">{[1,2,3,4,5].map(s=><option key={s}>{s}</option>)}</select></div>
                   </div>
                 </div>
               )}
               {step===1&&(
                 <div>
-                  <div style={{fontWeight:700,fontSize:14,marginBottom:14}}>📈 Resultados</div>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+                  <p className="font-bold text-gray-800 mb-4">📈 Resultados</p>
+                  <div className="grid grid-cols-2 gap-3">
                     {[{k:"leads",l:"👥 Leads"},{k:"agend",l:"📅 Agendamentos"},{k:"atend",l:"✅ Atendimentos"},{k:"receita",l:"💵 Receita (R$)"},{k:"investTrafego",l:"📢 Invest. Tráfego (R$)"},{k:"custoAtend",l:"🧾 Custo Atendimentos (R$)"}].map(({k,l})=>(
-                      <div key={k}><label style={{fontSize:11,color:"#94a3b8",display:"block",marginBottom:4,fontWeight:500}}>{l}</label><input type="number" placeholder="0" value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})} style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"8px 12px",fontSize:13,outline:"none",boxSizing:"border-box"}}/></div>
+                      <div key={k}><label className="text-xs text-gray-400 mb-1 block font-medium">{l}</label><input type="number" placeholder="0" value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})} className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"/></div>
                     ))}
                   </div>
                   {(form.receita||form.investTrafego||form.custoAtend)&&(
-                    <div style={{marginTop:12,padding:"10px 14px",background:"#f8fafc",borderRadius:10,border:"1px solid #e2e8f0",fontSize:12}}>
-                      Lucro estimado: <strong style={{color:Number(form.receita||0)-Number(form.investTrafego||0)-Number(form.custoAtend||0)>=0?"#10b981":"#ef4444"}}>{fmtBR(Number(form.receita||0)-Number(form.investTrafego||0)-Number(form.custoAtend||0))}</strong>
+                    <div className="mt-3 p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs">
+                      Lucro estimado: <strong className={Number(form.receita||0)-Number(form.investTrafego||0)-Number(form.custoAtend||0)>=0?"text-emerald-600":"text-red-500"}>{fmtBR(Number(form.receita||0)-Number(form.investTrafego||0)-Number(form.custoAtend||0))}</strong>
                     </div>
                   )}
                 </div>
               )}
               {step===2&&(
                 <div>
-                  <div style={{fontWeight:700,fontSize:14,marginBottom:14}}>🎯 Metas da Semana</div>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+                  <p className="font-bold text-gray-800 mb-4">🎯 Metas da Semana</p>
+                  <div className="grid grid-cols-2 gap-3">
                     {[{k:"leads",l:"👥 Meta Leads"},{k:"agend",l:"📅 Meta Agendamentos"},{k:"atend",l:"✅ Meta Atendimentos"},{k:"receita",l:"💵 Meta Receita (R$)"}].map(({k,l})=>(
-                      <div key={k}><label style={{fontSize:11,color:"#94a3b8",display:"block",marginBottom:4,fontWeight:500}}>{l}</label><input type="number" placeholder="0" value={form.metas[k]} onChange={e=>setForm({...form,metas:{...form.metas,[k]:e.target.value}})} style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"8px 12px",fontSize:13,outline:"none",boxSizing:"border-box"}}/></div>
+                      <div key={k}><label className="text-xs text-gray-400 mb-1 block font-medium">{l}</label><input type="number" placeholder="0" value={form.metas[k]} onChange={e=>setForm({...form,metas:{...form.metas,[k]:e.target.value}})} className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"/></div>
                     ))}
                   </div>
-                  <div style={{marginTop:12,fontSize:11,color:"#94a3b8",background:"#f8fafc",padding:"8px 12px",borderRadius:10}}>💡 Mínima (80%), Ideal (100%) e Super meta (120%) são calculadas automaticamente.</div>
+                  <p className="text-xs text-gray-400 mt-3 bg-slate-50 p-3 rounded-xl">💡 Mín (80%), Ideal (100%) e Super (120%) calculados automaticamente.</p>
                 </div>
               )}
               {step===3&&(
                 <div>
-                  <div style={{fontWeight:700,fontSize:14,marginBottom:14}}>👥 Equipe</div>
+                  <p className="font-bold text-gray-800 mb-4">👥 Equipe</p>
                   {form.equipe.length>0&&(
-                    <div style={{marginBottom:12}}>
+                    <div className="mb-3 space-y-2">
                       {form.equipe.map((m,i)=>(
-                        <div key={i} style={{display:"flex",alignItems:"center",gap:8,background:"#f8fafc",borderRadius:10,padding:"8px 12px",marginBottom:6,border:"1px solid #e2e8f0"}}>
-                          <div style={{width:28,height:28,borderRadius:8,background:"#dbeafe",color:"#1d4ed8",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:700,fontSize:12}}>{m.nome[0]}</div>
-                          <span style={{fontWeight:600,fontSize:13,flex:1,color:"#1e293b"}}>{m.nome}</span>
-                          <span style={{fontSize:11,background:"#f5f3ff",color:"#7c3aed",padding:"2px 8px",borderRadius:99}}>{m.leads} leads</span>
-                          <span style={{fontSize:11,background:"#eff6ff",color:"#1d4ed8",padding:"2px 8px",borderRadius:99}}>{m.agend} agend.</span>
-                          <span style={{fontSize:11,background:"#ecfdf5",color:"#065f46",padding:"2px 8px",borderRadius:99}}>{m.atend} atend.</span>
-                          <button onClick={()=>setForm({...form,equipe:form.equipe.filter((_,idx)=>idx!==i)})} style={{background:"none",border:"none",cursor:"pointer",color:"#ef4444",fontSize:16}}>×</button>
+                        <div key={i} className="flex items-center gap-2 bg-slate-50 rounded-xl px-3 py-2 border border-slate-200">
+                          <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 text-xs flex items-center justify-center font-bold">{m.nome[0]}</div>
+                          <span className="font-semibold text-sm text-gray-700 flex-1">{m.nome}</span>
+                          <span className="text-xs bg-violet-50 text-violet-600 px-2 py-0.5 rounded-full">{m.leads} leads</span>
+                          <span className="text-xs bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full">{m.agend} agend.</span>
+                          <span className="text-xs bg-emerald-50 text-emerald-600 px-2 py-0.5 rounded-full">{m.atend} atend.</span>
+                          <button onClick={()=>setForm({...form,equipe:form.equipe.filter((_,idx)=>idx!==i)})} className="text-red-400 hover:text-red-600 text-lg leading-none">×</button>
                         </div>
                       ))}
                     </div>
                   )}
-                  <div style={{display:"grid",gridTemplateColumns:"2fr 1fr 1fr 1fr",gap:8,marginBottom:8}}>
-                    <div><label style={{fontSize:11,color:"#94a3b8",display:"block",marginBottom:3}}>Nome</label><input placeholder="Ex: Ana" value={membro.nome} onChange={e=>setMembro({...membro,nome:e.target.value})} style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"7px 10px",fontSize:12,outline:"none",boxSizing:"border-box"}}/></div>
+                  <div className="grid grid-cols-2 gap-2 mb-2">
+                    <div className="col-span-2"><label className="text-xs text-gray-400 mb-1 block">Nome</label><input placeholder="Ex: Ana" value={membro.nome} onChange={e=>setMembro({...membro,nome:e.target.value})} className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"/></div>
                     {[{k:"leads",l:"Leads"},{k:"agend",l:"Agend."},{k:"atend",l:"Atend."}].map(({k,l})=>(
-                      <div key={k}><label style={{fontSize:11,color:"#94a3b8",display:"block",marginBottom:3}}>{l}</label><input type="number" placeholder="0" value={membro[k]} onChange={e=>setMembro({...membro,[k]:e.target.value})} style={{width:"100%",border:"1px solid #e2e8f0",borderRadius:10,padding:"7px 10px",fontSize:12,outline:"none",boxSizing:"border-box"}}/></div>
+                      <div key={k}><label className="text-xs text-gray-400 mb-1 block">{l}</label><input type="number" placeholder="0" value={membro[k]} onChange={e=>setMembro({...membro,[k]:e.target.value})} className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"/></div>
                     ))}
                   </div>
-                  <button onClick={addMembro} style={{padding:"7px 14px",background:"#f1f5f9",border:"none",borderRadius:10,fontSize:12,fontWeight:600,cursor:"pointer",color:"#475569",marginBottom:4}}>+ Adicionar membro</button>
+                  <button onClick={addMembro} className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 text-gray-600 rounded-xl text-xs font-semibold hover:bg-slate-200 mb-1"><Plus className="w-3.5 h-3.5"/>Adicionar membro</button>
                 </div>
               )}
-
-              <div style={{display:"flex",justifyContent:"space-between",marginTop:20,paddingTop:16,borderTop:"1px solid #f1f5f9"}}>
-                <button onClick={()=>setStep(s=>Math.max(0,s-1))} style={{padding:"8px 18px",border:"1px solid #e2e8f0",borderRadius:10,background:"#fff",fontSize:13,fontWeight:600,cursor:"pointer",color:"#64748b",opacity:step===0?.4:1}}>← Anterior</button>
+              <div className="flex justify-between mt-5 pt-4 border-t border-gray-100">
+                <button onClick={()=>setStep(s=>Math.max(0,s-1))} className={`px-4 py-2 rounded-xl text-sm font-semibold border border-gray-200 text-gray-500 hover:bg-gray-50 ${step===0?"opacity-40 pointer-events-none":""}`}>← Anterior</button>
                 {step<3?(
-                  <button onClick={()=>setStep(s=>s+1)} style={{padding:"8px 20px",background:"#2563eb",color:"#fff",border:"none",borderRadius:10,fontSize:13,fontWeight:700,cursor:"pointer"}}>Próximo →</button>
+                  <button onClick={()=>setStep(s=>s+1)} className="px-5 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold shadow hover:bg-blue-700 flex items-center gap-1">Próximo <ChevronRight className="w-4 h-4"/></button>
                 ):(
-                  <button onClick={handleSave} disabled={syncing} style={{padding:"8px 20px",background:syncing?"#94a3b8":"#10b981",color:"#fff",border:"none",borderRadius:10,fontSize:13,fontWeight:700,cursor:syncing?"not-allowed":"pointer"}}>
-                    {syncing?"⏳ Salvando...":"💾 "+(editId?"Salvar Alterações":"Salvar Semana")}
-                  </button>
+                  <button onClick={handleSave} className="px-5 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold shadow hover:bg-emerald-700 flex items-center gap-2"><Save className="w-4 h-4"/>{editId?"Salvar Alterações":"Salvar Semana"}</button>
                 )}
               </div>
             </div>
@@ -788,7 +824,7 @@ function App() {
   );
 }
 
-ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+ReactDOM.createRoot(document.getElementById("root")).render(<Dashboard/>);
 </script>
 
 </body>
